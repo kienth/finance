@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Receipt, Sparkles } from "lucide-react";
+import React, { useState } from "react";
+import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Receipt } from "lucide-react";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFinance } from "@/context/finance-context";
-import { todayISO, addMonthsISO, formatCurrency } from "@/lib/format";
+import { todayISO, addMonthsISO } from "@/lib/format";
 import type {
   ExpenseCategory,
   Frequency,
@@ -61,7 +61,6 @@ interface QuickAddDialogProps {
 
 export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAddDialogProps) {
   const {
-    state,
     incomeCategories,
     billCategories,
     addIncome,
@@ -84,20 +83,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const [incNotes, setIncNotes] = useState("");
   const [showNewCatInput, setShowNewCatInput] = useState(false);
   const [newCatDraft, setNewCatDraft] = useState("");
-
-  // Unique saved income presets so users can 1-tap select an existing income without typing
-  const savedIncomePresets = useMemo(() => {
-    const seen = new Set<string>();
-    const list = [];
-    for (const inc of state.incomes) {
-      const key = `${inc.category}::${inc.name}`.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(inc);
-      if (list.length >= 6) break;
-    }
-    return list;
-  }, [state.incomes]);
 
   const handleAddInlineCategory = () => {
     const cleaned = newCatDraft.trim();
@@ -128,20 +113,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const [billNotes, setBillNotes] = useState("");
   const [showNewBillCatInput, setShowNewBillCatInput] = useState(false);
   const [newBillCatDraft, setNewBillCatDraft] = useState("");
-
-  // Unique saved bill presets for 1-tap fill
-  const savedBillPresets = useMemo(() => {
-    const seen = new Set<string>();
-    const list = [];
-    for (const bill of state.bills) {
-      const key = `${bill.category}::${bill.name}`.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(bill);
-      if (list.length >= 6) break;
-    }
-    return list;
-  }, [state.bills]);
 
   const handleAddInlineBillCategory = () => {
     const cleaned = newBillCatDraft.trim();
@@ -302,41 +273,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* INCOME */}
         <TabsContent value="income" className="pt-3 animate-view-enter">
           <form onSubmit={handleIncomeSubmit} className="space-y-3">
-            {/* 1-Tap Quick Fill from Existing Incomes */}
-            {savedIncomePresets.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                  <Sparkles className="size-3 text-primary" />
-                  Quick Select Saved Income (1-tap fill)
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {savedIncomePresets.map((preset) => (
-                    <Button
-                      key={preset.id}
-                      type="button"
-                      size="xs"
-                      variant={
-                        incCategory === preset.category && incName === preset.name
-                          ? "default"
-                          : "outline"
-                      }
-                      className="h-7 text-xs"
-                      onClick={() => {
-                        setIncCategory(preset.category);
-                        setIncName(preset.name);
-                        setIncSource(preset.source);
-                        setIncAmount(String(preset.amount));
-                        setIncFreq(preset.frequency);
-                        setIncAccount(preset.account);
-                      }}
-                    >
-                      {preset.name} ({formatCurrency(preset.amount)})
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Primary Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -600,42 +536,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* BILL */}
         <TabsContent value="bill" className="pt-3 animate-view-enter">
           <form onSubmit={handleBillSubmit} className="space-y-3">
-            {/* 1-Tap Quick Fill from Saved Bills */}
-            {savedBillPresets.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                  <Sparkles className="size-3 text-primary" />
-                  Quick Select Saved Bill (1-tap fill)
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {savedBillPresets.map((preset) => (
-                    <Button
-                      key={preset.id}
-                      type="button"
-                      size="xs"
-                      variant={
-                        billCategory === preset.category && billName === preset.name
-                          ? "default"
-                          : "outline"
-                      }
-                      className="h-7 text-xs"
-                      onClick={() => {
-                        setBillCategory(preset.category);
-                        setBillName(preset.name);
-                        setBillProvider(preset.provider);
-                        setBillAmount(String(preset.amount));
-                        setBillFreq(preset.frequency);
-                        setBillAutoPay(preset.autoPay);
-                        setBillAccount(preset.account);
-                      }}
-                    >
-                      {preset.name} ({formatCurrency(preset.amount)})
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Primary Bill Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
