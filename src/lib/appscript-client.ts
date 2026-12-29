@@ -1,16 +1,27 @@
 import type { FinanceState } from "@/types/finance";
+import { CURRENCIES } from "@/lib/format";
 
 export interface SyncResponse {
   ok: boolean;
   message: string;
   data?: Partial<FinanceState>;
+  spreadsheetUrl?: string;
   syncedAt?: string;
+  counts?: {
+    incomes?: number;
+    bills?: number;
+    loans?: number;
+    transactions?: number;
+    overdue?: number;
+    today?: number;
+    soon?: number;
+  };
 }
 
 /**
  * Client adapter for Google Apps Script Web App deployed via `clasp`.
- * Uses text/plain POST payloads to avoid unnecessary CORS preflight issues
- * with Apps Script `doPost(e)` endpoints.
+ * Uses text/plain POST payloads to avoid CORS preflight failures
+ * with Google Apps Script `doPost(e)` endpoints.
  */
 export async function testAppsScriptConnection(
   url: string,
@@ -28,11 +39,13 @@ export async function testAppsScriptConnection(
     if (!res.ok) {
       return { ok: false, message: `HTTP ${res.status}: Unable to reach endpoint.` };
     }
-    const json = (await res.json()) as { ok?: boolean; message?: string };
+    const json = (await res.json()) as SyncResponse;
     return {
       ok: Boolean(json.ok),
       message: json.message ?? "Connected to Google Apps Script.",
-      syncedAt: new Date().toISOString(),
+      spreadsheetUrl: json.spreadsheetUrl,
+      counts: json.counts,
+      syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
   } catch (err) {
     return {
@@ -50,6 +63,7 @@ export async function pushStateToAppsScript(
   if (!url.trim()) {
     return { ok: false, message: "Apps Script URL is not configured." };
   }
+  const currencySymbol = CURRENCIES[state.settings.currency]?.symbol ?? "$";
   try {
     const res = await fetch(url.trim(), {
       method: "POST",
@@ -63,16 +77,22 @@ export async function pushStateToAppsScript(
           loans: state.loans,
           transactions: state.transactions,
         },
+        config: {
+          reminderDays: state.settings.reminderDays,
+          reminderEmail: state.settings.reminderEmail ?? "",
+          currencySymbol,
+        },
       }),
     });
     if (!res.ok) {
       return { ok: false, message: `HTTP ${res.status}: Failed to push data.` };
     }
-    const json = (await res.json()) as { ok?: boolean; message?: string };
+    const json = (await res.json()) as SyncResponse;
     return {
       ok: Boolean(json.ok),
       message: json.message ?? "Synced to Google Sheets.",
-      syncedAt: new Date().toISOString(),
+      spreadsheetUrl: json.spreadsheetUrl,
+      syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
   } catch (err) {
     return {
@@ -98,21 +118,86 @@ export async function pullStateFromAppsScript(
     if (!res.ok) {
       return { ok: false, message: `HTTP ${res.status}: Failed to pull data.` };
     }
-    const json = (await res.json()) as {
-      ok?: boolean;
-      message?: string;
-      data?: Partial<FinanceState>;
-    };
+    const json = (await res.json()) as SyncResponse;
     return {
       ok: Boolean(json.ok),
       message: json.message ?? "Pulled latest data from Google Sheets.",
       data: json.data,
-      syncedAt: new Date().toISOString(),
+      spreadsheetUrl: json.spreadsheetUrl,
+      syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
   } catch (err) {
     return {
       ok: false,
       message: err instanceof Error ? err.message : "Network error while pulling from Sheets.",
+    };
+  }
+}
+
+export async function sendTestDueEmail(
+  url: string,
+  token: string,
+  options: { reminderEmail?: string; reminderDays: number; currencySymbol: string }
+): Promise<SyncResponse> {
+  if (!url.trim()) {
+    return { ok: false, message: "Apps Script URL is not configured." };
+  }
+  try {
+    const res = await fetch(url.trim(), {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "testEmail",
+        token: token.trim(),
+        reminderEmail: options.reminderEmail ?? "",
+        reminderDays: options.reminderDays,
+        currencySymbol: options.currencySymbol,
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, message: `HTTP ${res.status}: Failed to trigger email.` };
+    }
+    return (await res.json()) as SyncResponse;
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Network error while sending email.",
+    };
+  }
+}
+
+export async function configureAppsScriptNotifications(
+  url: string,
+  token: string,
+  options: {
+    reminderEmail?: string;
+    reminderDays: number;
+    currencySymbol: string;
+    enableDailyEmail?: boolean;
+    hour?: number;
+  }
+): Promise<SyncResponse> {
+  if (!url.trim()) {
+    return { ok: false, message: "Apps Script URL is not configured." };
+  }
+  try {
+    const res = await fetch(url.trim(), {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "configure",
+        token: token.trim(),
+        ...options,
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, message: `HTTP ${res.status}: Failed to update Apps Script.` };
+    }
+    return (await res.json()) as SyncResponse;
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Network error configuring Apps Script.",
     };
   }
 }

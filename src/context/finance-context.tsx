@@ -6,6 +6,8 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
@@ -19,6 +21,7 @@ import type {
   TransactionItem,
 } from "@/types/finance";
 import { createDemoState, createEmptyState } from "@/lib/demo-data";
+import { pushStateToAppsScript } from "@/lib/appscript-client";
 import {
   addMonthsISO,
   advanceByFrequency,
@@ -29,6 +32,8 @@ import {
 } from "@/lib/format";
 
 const STORAGE_KEY = "finflow_ledger_state_v1";
+
+export type SyncStatus = "idle" | "syncing" | "synced" | "error";
 
 // Module-level external store backed by localStorage (React 19 useSyncExternalStore)
 const SERVER_SNAPSHOT: FinanceState = createDemoState();
@@ -88,6 +93,7 @@ interface FinanceContextValue {
   state: FinanceState;
   dueAlerts: DueAlertItem[];
   urgentAlerts: DueAlertItem[];
+  syncStatus: SyncStatus;
   // Incomes
   addIncome: (income: Omit<IncomeItem, "id" | "createdAt">, alsoLogTransaction?: boolean) => void;
   updateIncome: (id: string, patch: Partial<IncomeItem>) => void;
@@ -108,7 +114,7 @@ interface FinanceContextValue {
   deleteTransaction: (id: string) => void;
   // Settings & Data management
   updateSettings: (patch: Partial<AppSettings>) => void;
-  replaceData: (data: Partial<FinanceState>) => void;
+  replaceData: (data: Partial<FinanceState>, spreadsheetUrl?: string) => void;
   resetDemoData: () => void;
   clearAllData: () => void;
   exportJSON: () => void;
@@ -120,6 +126,9 @@ const FinanceContext = createContext<FinanceContextValue | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(subscribeStore, readClientSnapshot, getServerSnapshot);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const isFirstRenderRef = useRef(true);
+  const skipNextAutoSyncRef = useRef(false);
 
   const dueAlerts = useMemo(
     () => computeDueAlerts(state.bills, state.loans, state.settings.reminderDays),
@@ -130,6 +139,55 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     () => dueAlerts.filter((a) => a.urgency === "overdue" || a.urgency === "today" || a.urgency === "soon"),
     [dueAlerts]
   );
+
+  // Debounced background Auto-Sync to Google Sheets when enabled
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+    if (!state.settings.autoSync || !state.settings.appsScriptUrl.trim()) {
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      setSyncStatus("syncing");
+      const res = await pushStateToAppsScript(
+        state.settings.appsScriptUrl,
+        state.settings.appsScriptToken,
+        state
+      );
+      if (res.ok) {
+        setSyncStatus("synced");
+        skipNextAutoSyncRef.current = true;
+        writeClientState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
+            spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
+          },
+        }));
+      } else {
+        setSyncStatus("error");
+      }
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    state.incomes,
+    state.bills,
+    state.loans,
+    state.transactions,
+    state.settings.autoSync,
+    state.settings.appsScriptUrl,
+    state.settings.appsScriptToken,
+  ]);
 
   // Trigger browser notification once per session if enabled and urgent alerts exist
   useEffect(() => {
@@ -433,7 +491,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const replaceData = useCallback((data: Partial<FinanceState>) => {
+  const replaceData = useCallback((data: Partial<FinanceState>, spreadsheetUrl?: string) => {
+    skipNextAutoSyncRef.current = true;
     writeClientState((prev) => ({
       incomes: data.incomes ?? prev.incomes,
       bills: data.bills ?? prev.bills,
@@ -442,13 +501,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       settings: {
         ...prev.settings,
         ...(data.settings ?? {}),
+        spreadsheetUrl: spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
         lastSyncedAt: new Date().toISOString(),
       },
     }));
+    setSyncStatus("synced");
   }, []);
 
   const resetDemoData = useCallback(() => {
-    writeClientState(() => createDemoState());
+    writeClientState((prev) => ({
+      ...createDemoState(),
+      settings: prev.settings,
+    }));
     toast.success("Demo finance data loaded");
   }, []);
 
@@ -525,6 +589,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       state,
       dueAlerts,
       urgentAlerts,
+      syncStatus,
       addIncome,
       updateIncome,
       deleteIncome,
@@ -551,6 +616,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       state,
       dueAlerts,
       urgentAlerts,
+      syncStatus,
       addIncome,
       updateIncome,
       deleteIncome,

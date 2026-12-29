@@ -115,6 +115,9 @@ export interface AppSettings {
   browserNotifications: boolean;
   appsScriptUrl: string;
   appsScriptToken: string;
+  autoSync?: boolean;
+  reminderEmail?: string;
+  spreadsheetUrl?: string | null;
   lastSyncedAt: string | null;
 }
 

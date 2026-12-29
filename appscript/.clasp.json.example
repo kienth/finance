@@ -1,0 +1,4 @@
+{
+  "scriptId": "PASTE_YOUR_APPS_SCRIPT_ID_HERE_OR_RUN_NPM_RUN_GAS_CREATE",
+  "rootDir": "src"
+}

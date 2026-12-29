@@ -104,7 +104,7 @@ function updateBrowserHash(view: NavView) {
 }
 
 export function FinanceApp() {
-  const { state, urgentAlerts, updateSettings } = useFinance();
+  const { state, urgentAlerts, syncStatus, updateSettings } = useFinance();
   const { resolvedTheme, setTheme } = useTheme();
 
   const activeView = useSyncExternalStore(
@@ -230,14 +230,26 @@ export function FinanceApp() {
           </span>
           <span
             className={`size-2 rounded-full ${
-              state.settings.appsScriptUrl ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              syncStatus === "error"
+                ? "bg-destructive"
+                : syncStatus === "syncing"
+                ? "bg-blue-500 animate-pulse"
+                : state.settings.appsScriptUrl
+                ? "bg-emerald-500"
+                : "bg-amber-500"
             }`}
           />
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {state.settings.appsScriptUrl
-            ? "Apps Script endpoint configured"
-            : "Local storage active · Ready for clasp"}
+          {syncStatus === "syncing"
+            ? "Syncing to Google Sheets..."
+            : syncStatus === "error"
+            ? "Sync error · Tap to retry"
+            : state.settings.appsScriptUrl
+            ? state.settings.autoSync
+              ? "Auto-Sync active with Sheets"
+              : "Apps Script connected"
+            : "Local mode · Connect clasp"}
         </p>
       </button>
     </div>
