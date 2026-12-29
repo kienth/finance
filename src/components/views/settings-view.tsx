@@ -361,9 +361,9 @@ export function SettingsView() {
 
           <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-3.5 py-3">
             <div className="space-y-0.5">
-              <div className="text-sm font-medium">Auto-Sync Changes to Google Sheets</div>
+              <div className="text-sm font-medium">2-Way Auto-Sync with Google Sheets</div>
               <p className="text-xs text-muted-foreground">
-                Automatically pushes updates to your Sheet 1.5s after adding, editing, or paying entries.
+                Pushes app edits to Sheets automatically and pulls Sheet edits whenever you open, switch back to this tab, or every 30s.
               </p>
             </div>
             <Switch

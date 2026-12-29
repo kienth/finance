@@ -21,7 +21,7 @@ import type {
   TransactionItem,
 } from "@/types/finance";
 import { createDemoState, createEmptyState } from "@/lib/demo-data";
-import { pushStateToAppsScript } from "@/lib/appscript-client";
+import { pullStateFromAppsScript, pushStateToAppsScript } from "@/lib/appscript-client";
 import {
   addMonthsISO,
   advanceByFrequency,
@@ -115,6 +115,7 @@ interface FinanceContextValue {
   // Settings & Data management
   updateSettings: (patch: Partial<AppSettings>) => void;
   replaceData: (data: Partial<FinanceState>, spreadsheetUrl?: string) => void;
+  syncFromSheets: (silent?: boolean) => Promise<boolean>;
   resetDemoData: () => void;
   clearAllData: () => void;
   exportJSON: () => void;
@@ -129,6 +130,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
   const isFirstRenderRef = useRef(true);
   const skipNextAutoSyncRef = useRef(false);
+  const isPushingRef = useRef(false);
+  const isPullingRef = useRef(false);
+  const lastPullMsRef = useRef(0);
 
   const dueAlerts = useMemo(
     () => computeDueAlerts(state.bills, state.loans, state.settings.reminderDays),
@@ -140,7 +144,89 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [dueAlerts]
   );
 
-  // Debounced background Auto-Sync to Google Sheets when enabled
+  const syncFromSheets = useCallback(async (silent = false): Promise<boolean> => {
+    const current = readClientSnapshot();
+    const url = current.settings.appsScriptUrl.trim();
+    if (!url || isPushingRef.current || isPullingRef.current) return false;
+
+    isPullingRef.current = true;
+    lastPullMsRef.current = Date.now();
+    setSyncStatus("syncing");
+    try {
+      const res = await pullStateFromAppsScript(url, current.settings.appsScriptToken);
+      if (res.ok && res.data) {
+        const nextIncomes = res.data.incomes ?? [];
+        const nextBills = res.data.bills ?? [];
+        const nextLoans = res.data.loans ?? [];
+        const nextTransactions = res.data.transactions ?? [];
+
+        const latest = readClientSnapshot();
+        const changed =
+          JSON.stringify(latest.incomes) !== JSON.stringify(nextIncomes) ||
+          JSON.stringify(latest.bills) !== JSON.stringify(nextBills) ||
+          JSON.stringify(latest.loans) !== JSON.stringify(nextLoans) ||
+          JSON.stringify(latest.transactions) !== JSON.stringify(nextTransactions);
+
+        if (changed) {
+          skipNextAutoSyncRef.current = true;
+        }
+
+        writeClientState((prev) => ({
+          incomes: changed ? nextIncomes : prev.incomes,
+          bills: changed ? nextBills : prev.bills,
+          loans: changed ? nextLoans : prev.loans,
+          transactions: changed ? nextTransactions : prev.transactions,
+          settings: {
+            ...prev.settings,
+            spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
+            lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
+          },
+        }));
+        setSyncStatus("synced");
+        if (!silent) toast.success("Synced latest data from Google Sheets");
+        return true;
+      } else {
+        setSyncStatus("error");
+        if (!silent) toast.error(res.message);
+        return false;
+      }
+    } finally {
+      isPullingRef.current = false;
+    }
+  }, []);
+
+  // 2-Way Auto-Pull: pull on mount, when returning to this tab, and every 30s while visible
+  useEffect(() => {
+    if (!state.settings.autoSync || !state.settings.appsScriptUrl.trim()) {
+      return;
+    }
+
+    // Pull immediately when Auto-Sync is active on load / enabled
+    void syncFromSheets(true);
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastPullMsRef.current < 4000) return;
+      void syncFromSheets(true);
+    };
+
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncFromSheets(true);
+      }
+    }, 30000);
+
+    return () => {
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.clearInterval(interval);
+    };
+  }, [state.settings.autoSync, state.settings.appsScriptUrl, syncFromSheets]);
+
+  // Debounced background Auto-Push to Google Sheets when local data changes
   useEffect(() => {
     if (isFirstRenderRef.current) {
       isFirstRenderRef.current = false;
@@ -155,27 +241,33 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
 
     const timer = window.setTimeout(async () => {
+      if (isPullingRef.current) return;
+      isPushingRef.current = true;
       setSyncStatus("syncing");
-      const res = await pushStateToAppsScript(
-        state.settings.appsScriptUrl,
-        state.settings.appsScriptToken,
-        state
-      );
-      if (res.ok) {
-        setSyncStatus("synced");
-        skipNextAutoSyncRef.current = true;
-        writeClientState((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
-            spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
-          },
-        }));
-      } else {
-        setSyncStatus("error");
+      try {
+        const latest = readClientSnapshot();
+        const res = await pushStateToAppsScript(
+          latest.settings.appsScriptUrl,
+          latest.settings.appsScriptToken,
+          latest
+        );
+        if (res.ok) {
+          setSyncStatus("synced");
+          writeClientState((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
+              spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
+            },
+          }));
+        } else {
+          setSyncStatus("error");
+        }
+      } finally {
+        isPushingRef.current = false;
       }
-    }, 1500);
+    }, 1200);
 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,7 +276,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     state.bills,
     state.loans,
     state.transactions,
-    state.settings.autoSync,
     state.settings.appsScriptUrl,
     state.settings.appsScriptToken,
   ]);
@@ -606,6 +697,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       deleteTransaction,
       updateSettings,
       replaceData,
+      syncFromSheets,
       resetDemoData,
       clearAllData,
       exportJSON,
@@ -633,6 +725,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       deleteTransaction,
       updateSettings,
       replaceData,
+      syncFromSheets,
       resetDemoData,
       clearAllData,
       exportJSON,

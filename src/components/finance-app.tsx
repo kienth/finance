@@ -13,6 +13,7 @@ import {
   Moon,
   Plus,
   Receipt,
+  RefreshCw,
   Settings,
   Sun,
   TrendingUp,
@@ -104,7 +105,7 @@ function updateBrowserHash(view: NavView) {
 }
 
 export function FinanceApp() {
-  const { state, urgentAlerts, syncStatus, updateSettings } = useFinance();
+  const { state, urgentAlerts, syncStatus, syncFromSheets, updateSettings } = useFinance();
   const { resolvedTheme, setTheme } = useTheme();
 
   const activeView = useSyncExternalStore(
@@ -347,6 +348,28 @@ export function FinanceApp() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Quick Sync Button when Apps Script URL is connected */}
+            {state.settings.appsScriptUrl && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => void syncFromSheets(false)}
+                disabled={syncStatus === "syncing"}
+                aria-label="Sync from Google Sheets"
+                title="Pull latest changes from Google Sheets"
+              >
+                <RefreshCw
+                  className={`size-4 ${
+                    syncStatus === "syncing"
+                      ? "animate-spin text-primary"
+                      : syncStatus === "error"
+                      ? "text-destructive"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                />
+              </Button>
+            )}
+
             {/* Quick Currency Selector (Tablet/Desktop) */}
             <Select
               value={state.settings.currency}
