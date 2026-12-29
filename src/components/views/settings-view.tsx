@@ -131,7 +131,7 @@ export function SettingsView() {
       </div>
 
       {/* Preferences */}
-      <Card>
+      <Card className="card-interactive">
         <CardHeader>
           <CardTitle className="text-base">General & Notification Preferences</CardTitle>
           <CardDescription>Customize how amounts and due-date warnings are displayed.</CardDescription>
@@ -198,7 +198,7 @@ export function SettingsView() {
       </Card>
 
       {/* Google Apps Script + Google Sheets (clasp) */}
-      <Card>
+      <Card className="card-interactive">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -287,7 +287,7 @@ export function SettingsView() {
       </Card>
 
       {/* Backup & Data Controls */}
-      <Card>
+      <Card className="card-interactive">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Database className="size-4 text-primary" />

@@ -84,18 +84,19 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
     title: string,
     description: string,
     items: DueAlertItem[],
-    accentClass: string
+    cardClass: string,
+    railClass: string
   ) => {
     if (items.length === 0) return null;
     const subtotal = items.reduce((s, i) => s + i.amount, 0);
     return (
-      <Card className={accentClass}>
-        <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
-          <div>
+      <Card className={cardClass}>
+        <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 space-y-0">
+          <div className="min-w-0">
             <CardTitle className="text-base">{title}</CardTitle>
-            <CardDescription>{description}</CardDescription>
+            <CardDescription className="text-xs sm:text-sm">{description}</CardDescription>
           </div>
-          <Badge variant="outline" className="font-mono tabular-nums">
+          <Badge variant="outline" className="font-mono tabular-nums shrink-0">
             {items.length} · {formatCurrency(subtotal, currency)}
           </Badge>
         </CardHeader>
@@ -103,21 +104,21 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
           {items.map((alert) => (
             <div
               key={alert.id}
-              className="flex flex-col gap-3 rounded-lg border bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              className={`flex flex-col gap-3 rounded-xl border border-l-[3px] ${railClass} bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between transition-colors hover:bg-muted/30`}
             >
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   {alert.itemType === "bill" ? (
-                    <Receipt className="size-4 text-muted-foreground" />
+                    <Receipt className="size-4 text-muted-foreground shrink-0" />
                   ) : (
-                    <Landmark className="size-4 text-muted-foreground" />
+                    <Landmark className="size-4 text-muted-foreground shrink-0" />
                   )}
                   <span className="font-semibold text-sm">{alert.title}</span>
-                  <Badge variant="outline" className="text-xs">
+                  <Badge variant="outline" className="text-[11px]">
                     {alert.itemType === "bill" ? "Bill" : "Loan"}
                   </Badge>
                   {alert.autoPay && (
-                    <Badge variant="secondary" className="text-xs">
+                    <Badge variant="secondary" className="text-[11px]">
                       Auto-Pay
                     </Badge>
                   )}
@@ -130,11 +131,11 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <div className="flex items-center justify-between gap-3 pt-2 border-t sm:pt-0 sm:border-t-0 sm:justify-end">
                 <span className="text-base font-bold tabular-nums">
                   {formatCurrency(alert.amount, currency)}
                 </span>
-                <Button size="sm" onClick={() => triggerPay(alert)}>
+                <Button size="sm" className="h-9" onClick={() => triggerPay(alert)}>
                   {alert.itemType === "bill" ? "Pay Bill" : "Log Payment"}
                 </Button>
               </div>
@@ -146,7 +147,7 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Due Dates & Reminder Center</h2>
@@ -160,7 +161,7 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
             value={String(reminderDays)}
             onValueChange={(v) => v && updateSettings({ reminderDays: Number(v) })}
           >
-            <SelectTrigger className="w-[175px]">
+            <SelectTrigger className="w-[175px] h-9">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -175,10 +176,10 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
           {!browserNotifications ? (
             <Button variant="outline" size="sm" onClick={handleEnableBrowserAlerts}>
               <BellRing className="size-4" />
-              Enable Browser Alerts
+              Enable Alerts
             </Button>
           ) : (
-            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20 h-8 px-3">
+            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20 h-9 px-3">
               <Bell className="size-3.5 mr-1.5" />
               Alerts Active
             </Badge>
@@ -186,8 +187,8 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5 text-destructive">
               <AlertTriangle className="size-4" />
@@ -199,7 +200,7 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
           </CardHeader>
         </Card>
 
-        <Card>
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <CalendarClock className="size-4 text-amber-600" />
@@ -211,7 +212,7 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
           </CardHeader>
         </Card>
 
-        <Card>
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription>Total Open Obligations</CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums">
@@ -237,25 +238,29 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
             "Overdue",
             "Past due date — settle immediately to avoid late fees",
             grouped.overdue,
-            "border-destructive/40 bg-destructive/[0.03]"
+            "border-destructive/40 bg-destructive/[0.03]",
+            "border-l-destructive"
           )}
           {renderSection(
             "Due Today",
             "Payments scheduled for today",
             grouped.today,
-            "border-amber-500/40 bg-amber-500/[0.03]"
+            "border-amber-500/40 bg-amber-500/[0.03]",
+            "border-l-amber-500"
           )}
           {renderSection(
             `Due Within Next ${reminderDays} Days`,
             "Coming up inside your reminder lead window",
             grouped.soon,
-            "border-orange-500/30"
+            "border-orange-500/30",
+            "border-l-orange-500"
           )}
           {renderSection(
             "Upcoming Later",
             "Scheduled beyond your current alert window",
             grouped.upcoming,
-            ""
+            "",
+            "border-l-primary/40"
           )}
         </div>
       )}

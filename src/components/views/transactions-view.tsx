@@ -96,7 +96,7 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Cash Flow Ledger (In / Out)</h2>
@@ -111,18 +111,18 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
           </Button>
           <Button size="sm" variant="outline" onClick={() => onOpenQuickAdd("income")}>
             <ArrowDownLeft className="size-4 text-emerald-600" />
-            Add Inflow
+            Inflow
           </Button>
           <Button size="sm" onClick={() => onOpenQuickAdd("expense")}>
             <Plus className="size-4" />
-            Add Outflow
+            Outflow
           </Button>
         </div>
       </div>
 
       {/* Filtered Summary Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <ArrowDownLeft className="size-4 text-emerald-600 dark:text-emerald-400" />
@@ -133,7 +133,7 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
             </CardTitle>
           </CardHeader>
         </Card>
-        <Card>
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <ArrowUpRight className="size-4 text-rose-600 dark:text-rose-400" />
@@ -144,7 +144,7 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
             </CardTitle>
           </CardHeader>
         </Card>
-        <Card>
+        <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <Wallet className="size-4 text-primary" />
@@ -164,37 +164,37 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
         </Card>
       </div>
 
-      {/* Filters + Table */}
+      {/* Filters + Mobile Card List / Desktop Table */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search description, category, account, or notes..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-8"
+                className="pl-8 h-10 sm:h-9"
               />
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
               <Select
                 value={typeFilter}
                 onValueChange={(v) => v && setTypeFilter(v as "all" | "in" | "out")}
               >
-                <SelectTrigger className="w-[130px]">
+                <SelectTrigger className="w-full sm:w-[130px] h-10 sm:h-9">
                   <SelectValue placeholder="Direction" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All In & Out</SelectItem>
+                  <SelectItem value="all">All In/Out</SelectItem>
                   <SelectItem value="in">Money In</SelectItem>
                   <SelectItem value="out">Money Out</SelectItem>
                 </SelectContent>
               </Select>
 
               <Select value={kindFilter} onValueChange={(v) => v && setKindFilter(v)}>
-                <SelectTrigger className="w-[145px]">
+                <SelectTrigger className="w-full sm:w-[145px] h-10 sm:h-9">
                   <SelectValue placeholder="Entry Type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -207,7 +207,7 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
               </Select>
 
               <Select value={monthFilter} onValueChange={(v) => v && setMonthFilter(v)}>
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-full sm:w-[140px] h-10 sm:h-9">
                   <SelectValue placeholder="All Months" />
                 </SelectTrigger>
                 <SelectContent>
@@ -229,49 +229,47 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
               No transactions match your current filters.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Account</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((tx) => (
-                    <TableRow key={tx.id}>
-                      <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
-                        {formatShortDate(tx.date)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium">{tx.title}</div>
-                        {tx.notes && (
-                          <div className="text-xs text-muted-foreground line-clamp-1">{tx.notes}</div>
+            <>
+              {/* Mobile Card List (< md) */}
+              <div className="space-y-2.5 md:hidden">
+                {filtered.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3.5 transition-colors active:bg-muted/40"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${
+                          tx.type === "in"
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {tx.type === "in" ? (
+                          <ArrowDownLeft className="size-4" />
+                        ) : (
+                          <ArrowUpRight className="size-4" />
                         )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{tx.category}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={tx.type === "in" ? "secondary" : "outline"}
-                          className={
-                            tx.type === "in"
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                              : ""
-                          }
-                        >
-                          {kindLabel(tx.kind)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{tx.account}</TableCell>
-                      <TableCell
-                        className={`text-right font-semibold whitespace-nowrap tabular-nums ${
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-medium text-sm leading-tight truncate">{tx.title}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                            {tx.category}
+                          </Badge>
+                          <span>{tx.account}</span>
+                          <span>·</span>
+                          <span className="tabular-nums">{formatShortDate(tx.date)}</span>
+                        </div>
+                        {tx.notes && (
+                          <p className="text-xs text-muted-foreground line-clamp-1">{tx.notes}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span
+                        className={`font-bold text-sm whitespace-nowrap tabular-nums ${
                           tx.type === "in"
                             ? "text-emerald-600 dark:text-emerald-400"
                             : "text-rose-600 dark:text-rose-400"
@@ -279,22 +277,88 @@ export function TransactionsView({ onOpenQuickAdd }: TransactionsViewProps) {
                       >
                         {tx.type === "in" ? "+" : "-"}
                         {formatCurrency(tx.amount, currency)}
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => deleteTransaction(tx.id)}
-                          aria-label="Delete transaction"
-                        >
-                          <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
-                        </Button>
-                      </TableCell>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => deleteTransaction(tx.id)}
+                        aria-label="Delete transaction"
+                      >
+                        <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Account</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="w-10" />
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                          {formatShortDate(tx.date)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium">{tx.title}</div>
+                          {tx.notes && (
+                            <div className="text-xs text-muted-foreground line-clamp-1">{tx.notes}</div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{tx.category}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={tx.type === "in" ? "secondary" : "outline"}
+                            className={
+                              tx.type === "in"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                                : ""
+                            }
+                          >
+                            {kindLabel(tx.kind)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{tx.account}</TableCell>
+                        <TableCell
+                          className={`text-right font-semibold whitespace-nowrap tabular-nums ${
+                            tx.type === "in"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {tx.type === "in" ? "+" : "-"}
+                          {formatCurrency(tx.amount, currency)}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => deleteTransaction(tx.id)}
+                            aria-label="Delete transaction"
+                          >
+                            <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

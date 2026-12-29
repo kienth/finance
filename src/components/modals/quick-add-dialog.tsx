@@ -1,14 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ArrowDownLeft, ArrowUpRight, Landmark, Receipt } from "lucide-react";
+import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -229,523 +223,551 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     onOpenChange(false);
   };
 
+  const footerActions = (submitLabel: string) => (
+    <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end border-t mt-4">
+      <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={() => onOpenChange(false)}>
+        Cancel
+      </Button>
+      <Button type="submit" className="h-10 sm:h-9">
+        {submitLabel}
+      </Button>
+    </div>
+  );
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Record Financial Entry</DialogTitle>
-          <DialogDescription>
-            Add an income stream, daily outflow, recurring bill, or loan obligation.
-          </DialogDescription>
-        </DialogHeader>
+    <ResponsiveModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Record Financial Entry"
+      description="Add an income stream, daily outflow, recurring bill, or loan obligation."
+    >
+      <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuickAddTab)} className="w-full">
+        <TabsList className="grid w-full grid-cols-4 h-10 p-1">
+          <TabsTrigger value="income" className="gap-1 text-xs sm:text-sm">
+            <ArrowDownLeft className="size-3.5 text-emerald-600 hidden xs:inline" />
+            Income
+          </TabsTrigger>
+          <TabsTrigger value="expense" className="gap-1 text-xs sm:text-sm">
+            <ArrowUpRight className="size-3.5 text-rose-600 hidden xs:inline" />
+            Expense
+          </TabsTrigger>
+          <TabsTrigger value="bill" className="gap-1 text-xs sm:text-sm">
+            <Receipt className="size-3.5 text-amber-600 hidden xs:inline" />
+            Bill
+          </TabsTrigger>
+          <TabsTrigger value="loan" className="gap-1 text-xs sm:text-sm">
+            <Landmark className="size-3.5 text-blue-600 hidden xs:inline" />
+            Loan
+          </TabsTrigger>
+        </TabsList>
 
-        <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuickAddTab)} className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="income">Income</TabsTrigger>
-            <TabsTrigger value="expense">Expense</TabsTrigger>
-            <TabsTrigger value="bill">Bill</TabsTrigger>
-            <TabsTrigger value="loan">Loan</TabsTrigger>
-          </TabsList>
-
-          {/* INCOME */}
-          <TabsContent value="income" className="pt-3">
-            <form onSubmit={handleIncomeSubmit} className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="inc-name">Income Name *</Label>
-                  <Input
-                    id="inc-name"
-                    placeholder="e.g. Monthly Salary"
-                    value={incName}
-                    onChange={(e) => setIncName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="inc-source">Source / Payer</Label>
-                  <Input
-                    id="inc-source"
-                    placeholder="e.g. Acme Corp"
-                    value={incSource}
-                    onChange={(e) => setIncSource(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="inc-amount">Amount *</Label>
-                  <Input
-                    id="inc-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    value={incAmount}
-                    onChange={(e) => setIncAmount(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Category</Label>
-                  <Select value={incCategory} onValueChange={(v) => v && setIncCategory(v as IncomeCategory)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {INCOME_CATEGORIES.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label>Frequency</Label>
-                  <Select value={incFreq} onValueChange={(v) => v && setIncFreq(v as Frequency)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="once">One-time</SelectItem>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="biweekly">Bi-weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="quarterly">Quarterly</SelectItem>
-                      <SelectItem value="yearly">Yearly</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Status</Label>
-                  <Select
-                    value={incStatus}
-                    onValueChange={(v) => v && setIncStatus(v as "received" | "expected")}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="received">Received</SelectItem>
-                      <SelectItem value="expected">Expected</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="inc-date">Date</Label>
-                  <Input
-                    id="inc-date"
-                    type="date"
-                    value={incDate}
-                    onChange={(e) => setIncDate(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Deposit Account</Label>
-                  <Select value={incAccount} onValueChange={(v) => v && setIncAccount(v as PaymentAccount)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ACCOUNTS.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {a}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="inc-notes">Notes</Label>
-                  <Input
-                    id="inc-notes"
-                    placeholder="Optional memo..."
-                    value={incNotes}
-                    onChange={(e) => setIncNotes(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">Save Income</Button>
-              </DialogFooter>
-            </form>
-          </TabsContent>
-
-          {/* EXPENSE */}
-          <TabsContent value="expense" className="pt-3">
-            <form onSubmit={handleExpenseSubmit} className="space-y-3">
+        {/* INCOME */}
+        <TabsContent value="income" className="pt-3 animate-view-enter">
+          <form onSubmit={handleIncomeSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="exp-title">Description *</Label>
+                <Label htmlFor="inc-name">Income Name *</Label>
                 <Input
-                  id="exp-title"
-                  placeholder="e.g. Grocery run, Fuel, Coffee"
-                  value={expTitle}
-                  onChange={(e) => setExpTitle(e.target.value)}
+                  id="inc-name"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Monthly Salary"
+                  value={incName}
+                  onChange={(e) => setIncName(e.target.value)}
                   required
                 />
               </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="exp-amount">Amount *</Label>
-                  <Input
-                    id="exp-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    value={expAmount}
-                    onChange={(e) => setExpAmount(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Category</Label>
-                  <Select
-                    value={expCategory}
-                    onValueChange={(v) => v && setExpCategory(v as ExpenseCategory)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {EXPENSE_CATEGORIES.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="exp-date">Date</Label>
-                  <Input
-                    id="exp-date"
-                    type="date"
-                    value={expDate}
-                    onChange={(e) => setExpDate(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Paid From</Label>
-                  <Select value={expAccount} onValueChange={(v) => v && setExpAccount(v as PaymentAccount)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ACCOUNTS.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {a}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="exp-notes">Notes</Label>
-                <Textarea
-                  id="exp-notes"
-                  rows={2}
-                  placeholder="Optional receipt details..."
-                  value={expNotes}
-                  onChange={(e) => setExpNotes(e.target.value)}
-                />
-              </div>
-
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">Log Outflow</Button>
-              </DialogFooter>
-            </form>
-          </TabsContent>
-
-          {/* BILL */}
-          <TabsContent value="bill" className="pt-3">
-            <form onSubmit={handleBillSubmit} className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="bill-name">Bill Name *</Label>
-                  <Input
-                    id="bill-name"
-                    placeholder="e.g. Electricity, Internet, Rent"
-                    value={billName}
-                    onChange={(e) => setBillName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="bill-provider">Provider / Biller</Label>
-                  <Input
-                    id="bill-provider"
-                    placeholder="e.g. Metro Power Co."
-                    value={billProvider}
-                    onChange={(e) => setBillProvider(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="bill-amount">Amount Due *</Label>
-                  <Input
-                    id="bill-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    value={billAmount}
-                    onChange={(e) => setBillAmount(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="bill-due">Due Date *</Label>
-                  <Input
-                    id="bill-due"
-                    type="date"
-                    value={billDueDate}
-                    onChange={(e) => setBillDueDate(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label>Category</Label>
-                  <Select value={billCategory} onValueChange={(v) => v && setBillCategory(v as BillCategory)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {BILL_CATEGORIES.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Recurrence</Label>
-                  <Select
-                    value={billFreq}
-                    onValueChange={(v) =>
-                      v && setBillFreq(v as "once" | "monthly" | "quarterly" | "yearly")
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="quarterly">Quarterly</SelectItem>
-                      <SelectItem value="yearly">Yearly</SelectItem>
-                      <SelectItem value="once">One-time</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Account</Label>
-                  <Select value={billAccount} onValueChange={(v) => v && setBillAccount(v as PaymentAccount)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ACCOUNTS.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {a}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-                <div>
-                  <p className="text-sm font-medium">Auto-Pay Enabled</p>
-                  <p className="text-xs text-muted-foreground">Mark if this bill drafts automatically</p>
-                </div>
-                <Switch checked={billAutoPay} onCheckedChange={setBillAutoPay} />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="bill-notes">Account # / Notes</Label>
+                <Label htmlFor="inc-source">Source / Payer</Label>
                 <Input
-                  id="bill-notes"
-                  placeholder="Optional reference number..."
-                  value={billNotes}
-                  onChange={(e) => setBillNotes(e.target.value)}
+                  id="inc-source"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Acme Corp"
+                  value={incSource}
+                  onChange={(e) => setIncSource(e.target.value)}
                 />
               </div>
+            </div>
 
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">Save Bill</Button>
-              </DialogFooter>
-            </form>
-          </TabsContent>
-
-          {/* LOAN */}
-          <TabsContent value="loan" className="pt-3">
-            <form onSubmit={handleLoanSubmit} className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-name">Loan Name *</Label>
-                  <Input
-                    id="loan-name"
-                    placeholder="e.g. Auto Loan, Home Mortgage"
-                    value={loanName}
-                    onChange={(e) => setLoanName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-lender">Lender / Bank</Label>
-                  <Input
-                    id="loan-lender"
-                    placeholder="e.g. Chase, BPI, SoFi"
-                    value={loanLender}
-                    onChange={(e) => setLoanLender(e.target.value)}
-                  />
-                </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="inc-amount">Amount *</Label>
+                <Input
+                  id="inc-amount"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0.00"
+                  value={incAmount}
+                  onChange={(e) => setIncAmount(e.target.value)}
+                  required
+                />
               </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-principal">Original Principal *</Label>
-                  <Input
-                    id="loan-principal"
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    placeholder="25000"
-                    value={loanPrincipal}
-                    onChange={(e) => setLoanPrincipal(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-remaining">Remaining Balance</Label>
-                  <Input
-                    id="loan-remaining"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="Same as principal"
-                    value={loanRemaining}
-                    onChange={(e) => setLoanRemaining(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-rate">APR (%)</Label>
-                  <Input
-                    id="loan-rate"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="5.5"
-                    value={loanRate}
-                    onChange={(e) => setLoanRate(e.target.value)}
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label>Category</Label>
+                <Select value={incCategory} onValueChange={(v) => v && setIncCategory(v as IncomeCategory)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {INCOME_CATEGORIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-monthly">Monthly Payment *</Label>
-                  <Input
-                    id="loan-monthly"
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    placeholder="450"
-                    value={loanMonthly}
-                    onChange={(e) => setLoanMonthly(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Loan Type</Label>
-                  <Select value={loanType} onValueChange={(v) => v && setLoanType(v as LoanType)}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LOAN_TYPES.map((t) => (
-                        <SelectItem key={t} value={t}>
-                          {t}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-due">Next Due Date *</Label>
-                  <Input
-                    id="loan-due"
-                    type="date"
-                    value={loanDueDate}
-                    onChange={(e) => setLoanDueDate(e.target.value)}
-                    required
-                  />
-                </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Frequency</Label>
+                <Select value={incFreq} onValueChange={(v) => v && setIncFreq(v as Frequency)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="once">One-time</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="biweekly">Bi-weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                    <SelectItem value="quarterly">Quarterly</SelectItem>
+                    <SelectItem value="yearly">Yearly</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-start">Start Date</Label>
-                  <Input
-                    id="loan-start"
-                    type="date"
-                    value={loanStartDate}
-                    onChange={(e) => setLoanStartDate(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="loan-notes">Notes</Label>
-                  <Input
-                    id="loan-notes"
-                    placeholder="Terms or account details..."
-                    value={loanNotes}
-                    onChange={(e) => setLoanNotes(e.target.value)}
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label>Status</Label>
+                <Select
+                  value={incStatus}
+                  onValueChange={(v) => v && setIncStatus(v as "received" | "expected")}
+                >
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="received">Received</SelectItem>
+                    <SelectItem value="expected">Expected</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+              <div className="space-y-1.5 col-span-2 sm:col-span-1">
+                <Label htmlFor="inc-date">Date</Label>
+                <Input
+                  id="inc-date"
+                  className="h-10 sm:h-9"
+                  type="date"
+                  value={incDate}
+                  onChange={(e) => setIncDate(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
 
-              <DialogFooter className="mt-4">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">Save Loan</Button>
-              </DialogFooter>
-            </form>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Deposit Account</Label>
+                <Select value={incAccount} onValueChange={(v) => v && setIncAccount(v as PaymentAccount)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACCOUNTS.map((a) => (
+                      <SelectItem key={a} value={a}>
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="inc-notes">Notes</Label>
+                <Input
+                  id="inc-notes"
+                  className="h-10 sm:h-9"
+                  placeholder="Optional memo..."
+                  value={incNotes}
+                  onChange={(e) => setIncNotes(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {footerActions("Save Income")}
+          </form>
+        </TabsContent>
+
+        {/* EXPENSE */}
+        <TabsContent value="expense" className="pt-3 animate-view-enter">
+          <form onSubmit={handleExpenseSubmit} className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="exp-title">Description *</Label>
+              <Input
+                id="exp-title"
+                className="h-10 sm:h-9"
+                placeholder="e.g. Grocery run, Fuel, Coffee"
+                value={expTitle}
+                onChange={(e) => setExpTitle(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="exp-amount">Amount *</Label>
+                <Input
+                  id="exp-amount"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0.00"
+                  value={expAmount}
+                  onChange={(e) => setExpAmount(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Category</Label>
+                <Select
+                  value={expCategory}
+                  onValueChange={(v) => v && setExpCategory(v as ExpenseCategory)}
+                >
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXPENSE_CATEGORIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="exp-date">Date</Label>
+                <Input
+                  id="exp-date"
+                  className="h-10 sm:h-9"
+                  type="date"
+                  value={expDate}
+                  onChange={(e) => setExpDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Paid From</Label>
+                <Select value={expAccount} onValueChange={(v) => v && setExpAccount(v as PaymentAccount)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACCOUNTS.map((a) => (
+                      <SelectItem key={a} value={a}>
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="exp-notes">Notes</Label>
+              <Textarea
+                id="exp-notes"
+                rows={2}
+                placeholder="Optional receipt details..."
+                value={expNotes}
+                onChange={(e) => setExpNotes(e.target.value)}
+              />
+            </div>
+
+            {footerActions("Log Outflow")}
+          </form>
+        </TabsContent>
+
+        {/* BILL */}
+        <TabsContent value="bill" className="pt-3 animate-view-enter">
+          <form onSubmit={handleBillSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-name">Bill Name *</Label>
+                <Input
+                  id="bill-name"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Electricity, Internet, Rent"
+                  value={billName}
+                  onChange={(e) => setBillName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-provider">Provider / Biller</Label>
+                <Input
+                  id="bill-provider"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Metro Power Co."
+                  value={billProvider}
+                  onChange={(e) => setBillProvider(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-amount">Amount Due *</Label>
+                <Input
+                  id="bill-amount"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0.00"
+                  value={billAmount}
+                  onChange={(e) => setBillAmount(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-due">Due Date *</Label>
+                <Input
+                  id="bill-due"
+                  className="h-10 sm:h-9"
+                  type="date"
+                  value={billDueDate}
+                  onChange={(e) => setBillDueDate(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Category</Label>
+                <Select value={billCategory} onValueChange={(v) => v && setBillCategory(v as BillCategory)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BILL_CATEGORIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Recurrence</Label>
+                <Select
+                  value={billFreq}
+                  onValueChange={(v) =>
+                    v && setBillFreq(v as "once" | "monthly" | "quarterly" | "yearly")
+                  }
+                >
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                    <SelectItem value="quarterly">Quarterly</SelectItem>
+                    <SelectItem value="yearly">Yearly</SelectItem>
+                    <SelectItem value="once">One-time</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5 col-span-2 sm:col-span-1">
+                <Label>Account</Label>
+                <Select value={billAccount} onValueChange={(v) => v && setBillAccount(v as PaymentAccount)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACCOUNTS.map((a) => (
+                      <SelectItem key={a} value={a}>
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3.5 py-2.5">
+              <div>
+                <p className="text-sm font-medium">Auto-Pay Enabled</p>
+                <p className="text-xs text-muted-foreground">Mark if this bill drafts automatically</p>
+              </div>
+              <Switch checked={billAutoPay} onCheckedChange={setBillAutoPay} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="bill-notes">Account # / Notes</Label>
+              <Input
+                id="bill-notes"
+                className="h-10 sm:h-9"
+                placeholder="Optional reference number..."
+                value={billNotes}
+                onChange={(e) => setBillNotes(e.target.value)}
+              />
+            </div>
+
+            {footerActions("Save Bill")}
+          </form>
+        </TabsContent>
+
+        {/* LOAN */}
+        <TabsContent value="loan" className="pt-3 animate-view-enter">
+          <form onSubmit={handleLoanSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-name">Loan Name *</Label>
+                <Input
+                  id="loan-name"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Auto Loan, Home Mortgage"
+                  value={loanName}
+                  onChange={(e) => setLoanName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-lender">Lender / Bank</Label>
+                <Input
+                  id="loan-lender"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Chase, BPI, SoFi"
+                  value={loanLender}
+                  onChange={(e) => setLoanLender(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-principal">Original Principal *</Label>
+                <Input
+                  id="loan-principal"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="1"
+                  placeholder="25000"
+                  value={loanPrincipal}
+                  onChange={(e) => setLoanPrincipal(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-remaining">Remaining Balance</Label>
+                <Input
+                  id="loan-remaining"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="Same as principal"
+                  value={loanRemaining}
+                  onChange={(e) => setLoanRemaining(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 col-span-2 sm:col-span-1">
+                <Label htmlFor="loan-rate">APR (%)</Label>
+                <Input
+                  id="loan-rate"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="5.5"
+                  value={loanRate}
+                  onChange={(e) => setLoanRate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-monthly">Monthly Payment *</Label>
+                <Input
+                  id="loan-monthly"
+                  className="h-10 sm:h-9 tabular-nums"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="1"
+                  placeholder="450"
+                  value={loanMonthly}
+                  onChange={(e) => setLoanMonthly(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Loan Type</Label>
+                <Select value={loanType} onValueChange={(v) => v && setLoanType(v as LoanType)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LOAN_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5 col-span-2 sm:col-span-1">
+                <Label htmlFor="loan-due">Next Due Date *</Label>
+                <Input
+                  id="loan-due"
+                  className="h-10 sm:h-9"
+                  type="date"
+                  value={loanDueDate}
+                  onChange={(e) => setLoanDueDate(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-start">Start Date</Label>
+                <Input
+                  id="loan-start"
+                  className="h-10 sm:h-9"
+                  type="date"
+                  value={loanStartDate}
+                  onChange={(e) => setLoanStartDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="loan-notes">Notes</Label>
+                <Input
+                  id="loan-notes"
+                  className="h-10 sm:h-9"
+                  placeholder="Terms or account details..."
+                  value={loanNotes}
+                  onChange={(e) => setLoanNotes(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {footerActions("Save Loan")}
+          </form>
+        </TabsContent>
+      </Tabs>
+    </ResponsiveModal>
   );
 }

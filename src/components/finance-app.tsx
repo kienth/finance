@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import {
   ArrowLeftRight,
@@ -41,15 +41,22 @@ import { useFinance } from "@/context/finance-context";
 import { CURRENCIES, formatCurrency, formatShortDate } from "@/lib/format";
 import { UrgencyBadge } from "@/components/urgency-badge";
 import { QuickAddDialog, type QuickAddTab } from "@/components/modals/quick-add-dialog";
-import { PayBillDialog, PayLoanDialog } from "@/components/modals/payment-dialogs";
+import {
+  EditBillDialog,
+  EditIncomeDialog,
+  EditLoanDialog,
+  PayBillDialog,
+  PayLoanDialog,
+} from "@/components/modals/payment-dialogs";
 import { DashboardView, type NavView } from "@/components/views/dashboard-view";
+import { DashboardSkeleton } from "@/components/views/dashboard-skeleton";
 import { TransactionsView } from "@/components/views/transactions-view";
 import { IncomesView } from "@/components/views/incomes-view";
 import { BillsView } from "@/components/views/bills-view";
 import { LoansView } from "@/components/views/loans-view";
 import { DueDatesView } from "@/components/views/due-dates-view";
 import { SettingsView } from "@/components/views/settings-view";
-import type { BillItem, CurrencyCode, LoanItem } from "@/types/finance";
+import type { BillItem, CurrencyCode, IncomeItem, LoanItem } from "@/types/finance";
 
 const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -77,10 +84,23 @@ function getServerViewSnapshot(): NavView {
   return "dashboard";
 }
 
+function subscribeHydration() {
+  return () => {};
+}
+
+function getClientHydrated() {
+  return true;
+}
+
+function getServerHydrated() {
+  return false;
+}
+
 function updateBrowserHash(view: NavView) {
   if (typeof window === "undefined") return;
   window.history.replaceState(null, "", `#${view}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 export function FinanceApp() {
@@ -92,11 +112,43 @@ export function FinanceApp() {
     getHashViewSnapshot,
     getServerViewSnapshot
   );
+  const isHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getClientHydrated,
+    getServerHydrated
+  );
+
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddTab, setQuickAddTab] = useState<QuickAddTab>("income");
   const [payingBill, setPayingBill] = useState<BillItem | null>(null);
   const [payingLoan, setPayingLoan] = useState<LoanItem | null>(null);
+  const [editingBill, setEditingBill] = useState<BillItem | null>(null);
+  const [editingLoan, setEditingLoan] = useState<LoanItem | null>(null);
+  const [editingIncome, setEditingIncome] = useState<IncomeItem | null>(null);
+
+  // Keyboard shortcut: press 'n' outside inputs to open Quick Add
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        setQuickAddOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const navigate = (view: NavView) => {
     setMobileNavOpen(false);
@@ -146,13 +198,16 @@ export function FinanceApp() {
             key={item.id}
             type="button"
             onClick={() => navigate(item.id)}
-            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            className={`group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
               active
                 ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-xs"
                 : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
             }`}
           >
-            <Icon className={`size-4 shrink-0 ${active ? "text-primary" : ""}`} />
+            {active && (
+              <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
+            )}
+            <Icon className={`size-4 shrink-0 transition-transform group-hover:scale-105 ${active ? "text-primary" : ""}`} />
             <span className="truncate">{item.label}</span>
             {badge}
           </button>
@@ -166,7 +221,7 @@ export function FinanceApp() {
       <button
         type="button"
         onClick={() => navigate("settings")}
-        className="w-full rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50"
+        className="w-full rounded-xl border bg-card p-3 text-left transition-all hover:bg-muted/50 hover:border-primary/30"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
@@ -175,7 +230,7 @@ export function FinanceApp() {
           </span>
           <span
             className={`size-2 rounded-full ${
-              state.settings.appsScriptUrl ? "bg-emerald-500" : "bg-amber-500"
+              state.settings.appsScriptUrl ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
             }`}
           />
         </div>
@@ -189,13 +244,17 @@ export function FinanceApp() {
   );
 
   const currentNav = NAV_ITEMS.find((i) => i.id === activeView) ?? NAV_ITEMS[0];
+  const currentMonthBanner = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
 
   return (
     <div className="flex min-h-screen bg-background">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:border-r lg:bg-sidebar lg:sticky lg:top-0 lg:h-screen">
         <div className="flex h-16 items-center gap-2.5 border-b px-5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+          <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Wallet className="size-4" />
           </div>
           <div className="leading-tight">
@@ -211,8 +270,8 @@ export function FinanceApp() {
 
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b bg-background/85 px-4 backdrop-blur-md lg:px-6">
+        {/* Top Glass Header */}
+        <header className="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-2.5 border-b bg-background/85 px-3.5 sm:px-4 backdrop-blur-xl lg:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Mobile Menu Sheet */}
             <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -221,14 +280,14 @@ export function FinanceApp() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="lg:hidden"
+                    className="lg:hidden shrink-0"
                     aria-label="Open navigation"
                   />
                 }
               >
                 <Menu className="size-5" />
               </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-0 flex flex-col">
+              <SheetContent side="left" className="w-[280px] p-0 flex flex-col">
                 <SheetHeader className="border-b px-5 py-4 text-left">
                   <SheetTitle className="flex items-center gap-2.5">
                     <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -238,23 +297,50 @@ export function FinanceApp() {
                   </SheetTitle>
                 </SheetHeader>
                 {renderNavLinks()}
+                <div className="px-4 py-2 border-t">
+                  <div className="text-[11px] font-medium text-muted-foreground mb-1.5">
+                    Display Currency
+                  </div>
+                  <Select
+                    value={state.settings.currency}
+                    onValueChange={(v) => v && updateSettings({ currency: v as CurrencyCode })}
+                  >
+                    <SelectTrigger className="w-full h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.values(CURRENCIES).map((c) => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <Separator />
                 {renderSyncCard()}
               </SheetContent>
             </Sheet>
 
-            <h1 className="text-base font-semibold tracking-tight truncate sm:text-lg">
-              {currentNav.label}
-            </h1>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold tracking-tight truncate sm:text-lg">
+                  {currentNav.label}
+                </h1>
+                <Badge variant="outline" className="hidden md:inline-flex text-[11px] font-normal">
+                  {currentMonthBanner}
+                </Badge>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Quick Currency Selector */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Quick Currency Selector (Tablet/Desktop) */}
             <Select
               value={state.settings.currency}
               onValueChange={(v) => v && updateSettings({ currency: v as CurrencyCode })}
             >
-              <SelectTrigger className="w-[82px] hidden sm:flex" size="sm">
+              <SelectTrigger className="w-[88px] hidden sm:flex" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -280,12 +366,12 @@ export function FinanceApp() {
               >
                 <Bell className="size-4" />
                 {urgentAlerts.length > 0 && (
-                  <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white tabular-nums">
+                  <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white tabular-nums shadow-xs">
                     {urgentAlerts.length > 9 ? "9+" : urgentAlerts.length}
                   </span>
                 )}
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 p-0">
+              <PopoverContent align="end" className="w-[min(20rem,calc(100vw-1.5rem))] p-0 rounded-xl shadow-xl">
                 <PopoverHeader className="border-b px-3.5 py-3 flex flex-row items-center justify-between">
                   <PopoverTitle className="text-sm font-semibold">Due Date Reminders</PopoverTitle>
                   <Badge variant="outline" className="text-[11px]">
@@ -301,7 +387,7 @@ export function FinanceApp() {
                   <ScrollArea className="max-h-72">
                     <div className="divide-y">
                       {urgentAlerts.map((alert) => (
-                        <div key={alert.id} className="p-3 hover:bg-muted/40 space-y-1.5">
+                        <div key={alert.id} className="p-3 hover:bg-muted/40 transition-colors space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="font-medium text-xs truncate">{alert.title}</div>
@@ -361,39 +447,133 @@ export function FinanceApp() {
               <Moon className="size-4 block dark:hidden" />
             </Button>
 
-            {/* Primary Quick Add Button */}
-            <Button size="sm" onClick={() => openQuickAdd("income")}>
+            {/* Primary Quick Add Button (Tablet/Desktop) */}
+            <Button size="sm" className="hidden sm:inline-flex gap-1.5" onClick={() => openQuickAdd("income")}>
               <Plus className="size-4" />
-              <span className="hidden sm:inline">Quick Add</span>
+              <span>Quick Add</span>
+              <kbd className="hidden md:inline-flex h-4 items-center rounded bg-primary-foreground/20 px-1 text-[10px] font-mono">
+                N
+              </kbd>
             </Button>
           </div>
         </header>
 
-        {/* Active View Content */}
-        <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto">
-          {activeView === "dashboard" && (
-            <DashboardView
-              onNavigate={navigate}
-              onPayBill={setPayingBill}
-              onPayLoan={setPayingLoan}
-            />
+        {/* Active View Content with Smooth Transition & Mobile Dock Clearance */}
+        <main className="flex-1 p-3.5 pb-24 sm:p-4 sm:pb-24 lg:p-6 lg:pb-8 max-w-7xl w-full mx-auto">
+          {!isHydrated ? (
+            <DashboardSkeleton />
+          ) : (
+            <div key={activeView} className="animate-view-enter">
+              {activeView === "dashboard" && (
+                <DashboardView
+                  onNavigate={navigate}
+                  onPayBill={setPayingBill}
+                  onPayLoan={setPayingLoan}
+                  onOpenQuickAdd={openQuickAdd}
+                />
+              )}
+              {activeView === "transactions" && <TransactionsView onOpenQuickAdd={openQuickAdd} />}
+              {activeView === "incomes" && (
+                <IncomesView
+                  onAddIncome={() => openQuickAdd("income")}
+                  onEditIncome={setEditingIncome}
+                />
+              )}
+              {activeView === "bills" && (
+                <BillsView
+                  onAddBill={() => openQuickAdd("bill")}
+                  onPayBill={setPayingBill}
+                  onEditBill={setEditingBill}
+                />
+              )}
+              {activeView === "loans" && (
+                <LoansView
+                  onAddLoan={() => openQuickAdd("loan")}
+                  onPayLoan={setPayingLoan}
+                  onEditLoan={setEditingLoan}
+                />
+              )}
+              {activeView === "due-dates" && (
+                <DueDatesView onPayBill={setPayingBill} onPayLoan={setPayingLoan} />
+              )}
+              {activeView === "settings" && <SettingsView />}
+            </div>
           )}
-          {activeView === "transactions" && <TransactionsView onOpenQuickAdd={openQuickAdd} />}
-          {activeView === "incomes" && <IncomesView onAddIncome={() => openQuickAdd("income")} />}
-          {activeView === "bills" && (
-            <BillsView onAddBill={() => openQuickAdd("bill")} onPayBill={setPayingBill} />
-          )}
-          {activeView === "loans" && (
-            <LoansView onAddLoan={() => openQuickAdd("loan")} onPayLoan={setPayingLoan} />
-          )}
-          {activeView === "due-dates" && (
-            <DueDatesView onPayBill={setPayingBill} onPayLoan={setPayingLoan} />
-          )}
-          {activeView === "settings" && <SettingsView />}
         </main>
       </div>
 
-      {/* Modals */}
+      {/* Sticky Glassmorphic Mobile Bottom Navigation Dock */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur-xl lg:hidden pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1">
+          <button
+            type="button"
+            onClick={() => navigate("dashboard")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              activeView === "dashboard" ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <LayoutDashboard className="size-5" />
+            <span>Home</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("transactions")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              activeView === "transactions" ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <ArrowLeftRight className="size-5" />
+            <span>In/Out</span>
+          </button>
+
+          {/* Elevated Center Quick-Add FAB */}
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => openQuickAdd("expense")}
+              aria-label="Add new financial entry"
+              className="-mt-5 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background transition-transform active:scale-95"
+            >
+              <Plus className="size-6" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate("bills")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              activeView === "bills" ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <Receipt className="size-5" />
+            <span>Bills</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("due-dates")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              activeView === "due-dates" ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <div className="relative">
+              <CalendarClock className="size-5" />
+              {urgentAlerts.length > 0 && (
+                <span className="absolute -top-1 -right-2 flex size-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-white tabular-nums">
+                  {urgentAlerts.length > 9 ? "9+" : urgentAlerts.length}
+                </span>
+              )}
+            </div>
+            <span>Due</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Responsive Modals (Bottom Sheet on Mobile, Centered Dialog on Desktop) */}
       <QuickAddDialog
         open={quickAddOpen}
         onOpenChange={setQuickAddOpen}
@@ -402,6 +582,9 @@ export function FinanceApp() {
       />
       <PayBillDialog bill={payingBill} onClose={() => setPayingBill(null)} />
       <PayLoanDialog loan={payingLoan} onClose={() => setPayingLoan(null)} />
+      <EditBillDialog bill={editingBill} onClose={() => setEditingBill(null)} />
+      <EditLoanDialog loan={editingLoan} onClose={() => setEditingLoan(null)} />
+      <EditIncomeDialog income={editingIncome} onClose={() => setEditingIncome(null)} />
     </div>
   );
 }
