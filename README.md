@@ -23,11 +23,13 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Deploy Live on GitHub Pages (GitHub Actions)
 
-1. Push this repository to GitHub on the `main` branch.
+- **Repository**: https://github.com/kienth/finance
+- **Live URL**: https://kienth.github.io/finance/
+
+1. Push this repository to GitHub (`https://github.com/kienth/finance.git`).
 2. In your GitHub repository, go to **Settings → Pages**.
 3. Under **Build and deployment → Source**, select **GitHub Actions**.
-4. The workflow in `.github/workflows/deploy.yml` will automatically build the static Next.js export (`out/`) with the correct `basePath` and publish your live URL at:
-   `https://<your-username>.github.io/<repo-name>/`
+4. The workflow in `.github/workflows/deploy.yml` automatically builds the static Next.js export (`out/`) with `basePath: "/finance"` and publishes your live site at `https://kienth.github.io/finance/`.
 
 ## Phase 2 (Coming Next): Google Apps Script + Google Sheets (`clasp`)
 
