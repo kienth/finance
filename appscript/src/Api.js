@@ -42,6 +42,14 @@ function doGet(e) {
 
     const sheetInfo = setupFinanceSheet();
 
+    if (action === "version") {
+      return jsonResponse_({
+        ok: true,
+        version: computeFinanceVersion(),
+        checkedAt: new Date().toISOString(),
+      });
+    }
+
     if (action === "ping") {
       const incomes = readSheetRecords(FINFLOW_CONFIG.SHEETS.INCOMES, FINFLOW_CONFIG.SCHEMAS.Incomes);
       const bills = readSheetRecords(FINFLOW_CONFIG.SHEETS.BILLS, FINFLOW_CONFIG.SCHEMAS.Bills);
@@ -55,6 +63,7 @@ function doGet(e) {
         ok: true,
         message: "Connected to FinFlow Google Sheets!",
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
+        version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
         counts: {
           incomes: incomes.length,
@@ -78,6 +87,7 @@ function doGet(e) {
         ok: true,
         message: "Pulled latest records from Google Sheets.",
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
+        version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
         data: {
           incomes: incomes,
@@ -163,6 +173,7 @@ function doPost(e) {
           transactions.length +
           " transactions to Google Sheets.",
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
+        version: computeFinanceVersion(),
         syncedAt: syncedAt,
       });
     }

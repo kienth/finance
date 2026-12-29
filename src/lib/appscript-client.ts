@@ -6,6 +6,7 @@ export interface SyncResponse {
   message: string;
   data?: Partial<FinanceState>;
   spreadsheetUrl?: string;
+  version?: string;
   syncedAt?: string;
   counts?: {
     incomes?: number;
@@ -44,6 +45,7 @@ export async function testAppsScriptConnection(
       ok: Boolean(json.ok),
       message: json.message ?? "Connected to Google Apps Script.",
       spreadsheetUrl: json.spreadsheetUrl,
+      version: json.version,
       counts: json.counts,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
@@ -92,6 +94,7 @@ export async function pushStateToAppsScript(
       ok: Boolean(json.ok),
       message: json.message ?? "Synced to Google Sheets.",
       spreadsheetUrl: json.spreadsheetUrl,
+      version: json.version,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
   } catch (err) {
@@ -124,6 +127,7 @@ export async function pullStateFromAppsScript(
       message: json.message ?? "Pulled latest data from Google Sheets.",
       data: json.data,
       spreadsheetUrl: json.spreadsheetUrl,
+      version: json.version,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
     };
   } catch (err) {
@@ -131,6 +135,25 @@ export async function pullStateFromAppsScript(
       ok: false,
       message: err instanceof Error ? err.message : "Network error while pulling from Sheets.",
     };
+  }
+}
+
+export async function fetchAppsScriptVersion(
+  url: string,
+  token?: string
+): Promise<{ ok: boolean; version?: string }> {
+  if (!url.trim()) return { ok: false };
+  try {
+    const endpoint = new URL(url.trim());
+    endpoint.searchParams.set("action", "version");
+    if (token?.trim()) endpoint.searchParams.set("token", token.trim());
+
+    const res = await fetch(endpoint.toString(), { method: "GET" });
+    if (!res.ok) return { ok: false };
+    const json = (await res.json()) as { ok?: boolean; version?: string };
+    return { ok: Boolean(json.ok), version: json.version };
+  } catch {
+    return { ok: false };
   }
 }
 

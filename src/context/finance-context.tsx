@@ -21,7 +21,11 @@ import type {
   TransactionItem,
 } from "@/types/finance";
 import { createDemoState, createEmptyState } from "@/lib/demo-data";
-import { pullStateFromAppsScript, pushStateToAppsScript } from "@/lib/appscript-client";
+import {
+  fetchAppsScriptVersion,
+  pullStateFromAppsScript,
+  pushStateToAppsScript,
+} from "@/lib/appscript-client";
 import {
   addMonthsISO,
   advanceByFrequency,
@@ -133,6 +137,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const isPushingRef = useRef(false);
   const isPullingRef = useRef(false);
   const lastPullMsRef = useRef(0);
+  const lastRemoteVersionRef = useRef<string | null>(null);
 
   const dueAlerts = useMemo(
     () => computeDueAlerts(state.bills, state.loans, state.settings.reminderDays),
@@ -182,8 +187,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
           },
         }));
+        if (res.version) {
+          lastRemoteVersionRef.current = res.version;
+        }
         setSyncStatus("synced");
-        if (!silent) toast.success("Synced latest data from Google Sheets");
+        if (!silent) {
+          toast.success("Synced latest data from Google Sheets");
+        } else if (changed) {
+          toast.info("Updated from Google Sheets");
+        }
         return true;
       } else {
         setSyncStatus("error");
@@ -195,19 +207,37 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // 2-Way Auto-Pull: pull on mount, when returning to this tab, and every 30s while visible
+  // Lightweight revision check: only pulls full sheet rows when fingerprint changes
+  const checkVersionAndSync = useCallback(async () => {
+    const current = readClientSnapshot();
+    const url = current.settings.appsScriptUrl.trim();
+    if (!url || isPushingRef.current || isPullingRef.current) return;
+
+    lastPullMsRef.current = Date.now();
+    const ver = await fetchAppsScriptVersion(url, current.settings.appsScriptToken);
+    if (!ver.ok || !ver.version) {
+      // Fallback for older deployments without ?action=version
+      await syncFromSheets(true);
+      return;
+    }
+    if (ver.version !== lastRemoteVersionRef.current) {
+      await syncFromSheets(true);
+    }
+  }, [syncFromSheets]);
+
+  // 2-Way Auto-Pull: full pull on load, then lightweight version check on focus & every 10s
   useEffect(() => {
     if (!state.settings.autoSync || !state.settings.appsScriptUrl.trim()) {
       return;
     }
 
-    // Pull immediately when Auto-Sync is active on load / enabled
+    // Initial full sync when Auto-Sync is active on load / enabled
     void syncFromSheets(true);
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastPullMsRef.current < 4000) return;
-      void syncFromSheets(true);
+      if (Date.now() - lastPullMsRef.current < 3000) return;
+      void checkVersionAndSync();
     };
 
     window.addEventListener("focus", onVisibilityOrFocus);
@@ -215,16 +245,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void syncFromSheets(true);
+        void checkVersionAndSync();
       }
-    }, 30000);
+    }, 10000);
 
     return () => {
       window.removeEventListener("focus", onVisibilityOrFocus);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
       window.clearInterval(interval);
     };
-  }, [state.settings.autoSync, state.settings.appsScriptUrl, syncFromSheets]);
+  }, [state.settings.autoSync, state.settings.appsScriptUrl, syncFromSheets, checkVersionAndSync]);
 
   // Debounced background Auto-Push to Google Sheets when local data changes
   useEffect(() => {
@@ -252,6 +282,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           latest
         );
         if (res.ok) {
+          if (res.version) {
+            lastRemoteVersionRef.current = res.version;
+          }
           setSyncStatus("synced");
           writeClientState((prev) => ({
             ...prev,

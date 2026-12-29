@@ -244,6 +244,43 @@ function writeSheetRecords(sheetName, columns, records) {
 }
 
 /**
+ * Computes a compact SHA-256 fingerprint across all 4 data tabs so clients can
+ * detect any manual Sheet edit, deletion, or remote push with a tiny ~70-byte check.
+ * @returns {string}
+ */
+function computeFinanceVersion() {
+  const ss = getFinanceSpreadsheet();
+  const names = [
+    FINFLOW_CONFIG.SHEETS.INCOMES,
+    FINFLOW_CONFIG.SHEETS.BILLS,
+    FINFLOW_CONFIG.SHEETS.LOANS,
+    FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
+  ];
+
+  const parts = names.map(function (name) {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet || sheet.getLastRow() <= 1) return name + ":0";
+    const vals = sheet
+      .getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn())
+      .getValues();
+    return name + ":" + JSON.stringify(vals);
+  });
+
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    parts.join("|"),
+    Utilities.Charset.UTF_8
+  );
+  return digest
+    .map(function (b) {
+      const hex = (b < 0 ? b + 256 : b).toString(16);
+      return hex.length === 1 ? "0" + hex : hex;
+    })
+    .join("")
+    .slice(0, 16);
+}
+
+/**
  * Adds a custom FinFlow menu inside the Google Sheet UI.
  */
 function onOpen() {
