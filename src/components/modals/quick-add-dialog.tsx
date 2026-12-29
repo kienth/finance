@@ -19,7 +19,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFinance } from "@/context/finance-context";
 import { todayISO, addMonthsISO, formatCurrency } from "@/lib/format";
 import type {
-  BillCategory,
   ExpenseCategory,
   Frequency,
   LoanType,
@@ -38,18 +37,6 @@ const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "Travel",
   "Family & Gifts",
   "Bills & Utilities",
-  "Other",
-];
-
-const BILL_CATEGORIES: BillCategory[] = [
-  "Housing",
-  "Utilities",
-  "Internet & Phone",
-  "Insurance",
-  "Subscriptions",
-  "Credit Card",
-  "Education",
-  "Health",
   "Other",
 ];
 
@@ -76,9 +63,11 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const {
     state,
     incomeCategories,
+    billCategories,
     addIncome,
     addIncomeCategory,
     addBill,
+    addBillCategory,
     addLoan,
     addTransaction,
   } = useFinance();
@@ -130,13 +119,38 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   // Bill form state
   const [billName, setBillName] = useState("");
   const [billProvider, setBillProvider] = useState("");
-  const [billCategory, setBillCategory] = useState<BillCategory>("Utilities");
+  const [billCategory, setBillCategory] = useState<string>(billCategories[0] ?? "Electricity");
   const [billAmount, setBillAmount] = useState("");
   const [billDueDate, setBillDueDate] = useState(todayISO());
   const [billFreq, setBillFreq] = useState<"once" | "monthly" | "quarterly" | "yearly">("monthly");
   const [billAutoPay, setBillAutoPay] = useState(false);
   const [billAccount, setBillAccount] = useState<PaymentAccount>("Bank");
   const [billNotes, setBillNotes] = useState("");
+  const [showNewBillCatInput, setShowNewBillCatInput] = useState(false);
+  const [newBillCatDraft, setNewBillCatDraft] = useState("");
+
+  // Unique saved bill presets for 1-tap fill
+  const savedBillPresets = useMemo(() => {
+    const seen = new Set<string>();
+    const list = [];
+    for (const bill of state.bills) {
+      const key = `${bill.category}::${bill.name}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(bill);
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, [state.bills]);
+
+  const handleAddInlineBillCategory = () => {
+    const cleaned = newBillCatDraft.trim();
+    if (!cleaned) return;
+    addBillCategory(cleaned);
+    setBillCategory(cleaned);
+    setNewBillCatDraft("");
+    setShowNewBillCatInput(false);
+  };
 
   // Loan form state
   const [loanName, setLoanName] = useState("");
@@ -197,11 +211,12 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const handleBillSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(billAmount);
-    if (!billName.trim() || !amount || amount <= 0) return;
+    const chosenCategory = billCategory || billCategories[0] || "Other";
+    if (!amount || amount <= 0) return;
     addBill({
-      name: billName.trim(),
-      provider: billProvider.trim() || "Provider",
-      category: billCategory,
+      name: billName.trim() || chosenCategory,
+      provider: billProvider.trim() || chosenCategory,
+      category: chosenCategory,
       amount,
       dueDate: billDueDate,
       frequency: billFreq,
@@ -585,33 +600,72 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* BILL */}
         <TabsContent value="bill" className="pt-3 animate-view-enter">
           <form onSubmit={handleBillSubmit} className="space-y-3">
+            {/* 1-Tap Quick Fill from Saved Bills */}
+            {savedBillPresets.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                  <Sparkles className="size-3 text-primary" />
+                  Quick Select Saved Bill (1-tap fill)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedBillPresets.map((preset) => (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      size="xs"
+                      variant={
+                        billCategory === preset.category && billName === preset.name
+                          ? "default"
+                          : "outline"
+                      }
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        setBillCategory(preset.category);
+                        setBillName(preset.name);
+                        setBillProvider(preset.provider);
+                        setBillAmount(String(preset.amount));
+                        setBillFreq(preset.frequency);
+                        setBillAutoPay(preset.autoPay);
+                        setBillAccount(preset.account);
+                      }}
+                    >
+                      {preset.name} ({formatCurrency(preset.amount)})
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Primary Bill Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="bill-name">Bill Name *</Label>
-                <Input
-                  id="bill-name"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Electricity, Internet, Rent"
-                  value={billName}
-                  onChange={(e) => setBillName(e.target.value)}
-                  required
-                />
+                <div className="flex items-center justify-between">
+                  <Label>Bill Category *</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewBillCatInput((v) => !v)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    <Plus className="size-3" />
+                    New Category
+                  </button>
+                </div>
+                <Select value={billCategory} onValueChange={(v) => v && setBillCategory(v)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue placeholder="Select bill category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {billCategories.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bill-provider">Provider / Biller</Label>
-                <Input
-                  id="bill-provider"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Metro Power Co."
-                  value={billProvider}
-                  onChange={(e) => setBillProvider(e.target.value)}
-                />
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="bill-amount">Amount Due *</Label>
+                <Label htmlFor="bill-amount">Amount Due (₱) *</Label>
                 <Input
                   id="bill-amount"
                   className="h-10 sm:h-9 tabular-nums"
@@ -625,6 +679,57 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                   required
                 />
               </div>
+            </div>
+
+            {showNewBillCatInput && (
+              <div className="flex items-center gap-2 rounded-xl border bg-muted/40 p-2">
+                <Input
+                  className="h-8 text-xs bg-background"
+                  placeholder="e.g. Meralco, PLDT Fiber, Maynilad, Rent..."
+                  value={newBillCatDraft}
+                  onChange={(e) => setNewBillCatDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddInlineBillCategory();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  className="h-8 shrink-0"
+                  onClick={handleAddInlineBillCategory}
+                >
+                  Add
+                </Button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-name">Label (Optional — defaults to category)</Label>
+                <Input
+                  id="bill-name"
+                  className="h-10 sm:h-9"
+                  placeholder={`Defaults to "${billCategory}"`}
+                  value={billName}
+                  onChange={(e) => setBillName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bill-provider">Provider / Biller (Optional)</Label>
+                <Input
+                  id="bill-provider"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Meralco, PLDT, BPI"
+                  value={billProvider}
+                  onChange={(e) => setBillProvider(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="bill-due">Due Date *</Label>
                 <Input
@@ -635,24 +740,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                   onChange={(e) => setBillDueDate(e.target.value)}
                   required
                 />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select value={billCategory} onValueChange={(v) => v && setBillCategory(v as BillCategory)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BILL_CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Recurrence</Label>

@@ -1,4 +1,8 @@
-import { DEFAULT_INCOME_CATEGORIES, type FinanceState } from "@/types/finance";
+import {
+  DEFAULT_BILL_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
+  type FinanceState,
+} from "@/types/finance";
 import { addDaysISO, addMonthsISO, todayISO } from "@/lib/format";
 
 export function createDemoState(): FinanceState {
@@ -28,6 +32,7 @@ export function createDemoState(): FinanceState {
       reminderEmail: "",
       spreadsheetUrl: null,
       incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
+      billCategories: [...DEFAULT_BILL_CATEGORIES],
       lastSyncedAt: null,
     },
     incomes: [
@@ -591,6 +596,7 @@ export function createEmptyState(): FinanceState {
       reminderEmail: "",
       spreadsheetUrl: null,
       incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
+      billCategories: [...DEFAULT_BILL_CATEGORIES],
       lastSyncedAt: null,
     },
     incomes: [],

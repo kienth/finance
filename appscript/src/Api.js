@@ -84,11 +84,18 @@ function doGet(e) {
       );
 
       let savedCategories = [];
+      let savedBillCategories = [];
       try {
         const rawCats = getProp(FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES);
         if (rawCats) savedCategories = JSON.parse(rawCats);
       } catch (e) {
         savedCategories = [];
+      }
+      try {
+        const rawBillCats = getProp(FINFLOW_CONFIG.PROP_KEYS.BILL_CATEGORIES);
+        if (rawBillCats) savedBillCategories = JSON.parse(rawBillCats);
+      } catch (e) {
+        savedBillCategories = [];
       }
 
       return jsonResponse_({
@@ -98,6 +105,7 @@ function doGet(e) {
         version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
         incomeCategories: Array.isArray(savedCategories) && savedCategories.length ? savedCategories : undefined,
+        billCategories: Array.isArray(savedBillCategories) && savedBillCategories.length ? savedBillCategories : undefined,
         data: {
           incomes: incomes,
           bills: bills,
@@ -167,6 +175,12 @@ function doPost(e) {
           setProp(
             FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES,
             JSON.stringify(body.config.incomeCategories)
+          );
+        }
+        if (Array.isArray(body.config.billCategories) && body.config.billCategories.length) {
+          setProp(
+            FINFLOW_CONFIG.PROP_KEYS.BILL_CATEGORIES,
+            JSON.stringify(body.config.billCategories)
           );
         }
       }

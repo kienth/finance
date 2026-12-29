@@ -12,6 +12,7 @@ import React, {
 } from "react";
 import { toast } from "sonner";
 import {
+  DEFAULT_BILL_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   type AppSettings,
   type BillItem,
@@ -62,6 +63,11 @@ function readClientSnapshot(): FinanceState {
               parsed.settings.incomeCategories.length > 0
                 ? parsed.settings.incomeCategories
                 : [...DEFAULT_INCOME_CATEGORIES],
+            billCategories:
+              Array.isArray(parsed.settings.billCategories) &&
+              parsed.settings.billCategories.length > 0
+                ? parsed.settings.billCategories
+                : [...DEFAULT_BILL_CATEGORIES],
           },
         };
         return clientSnapshot;
@@ -111,6 +117,7 @@ interface FinanceContextValue {
   urgentAlerts: DueAlertItem[];
   syncStatus: SyncStatus;
   incomeCategories: string[];
+  billCategories: string[];
   // Incomes
   addIncome: (income: Omit<IncomeItem, "id" | "createdAt">, alsoLogTransaction?: boolean) => void;
   updateIncome: (id: string, patch: Partial<IncomeItem>) => void;
@@ -124,6 +131,9 @@ interface FinanceContextValue {
   updateBill: (id: string, patch: Partial<BillItem>) => void;
   deleteBill: (id: string) => void;
   payBill: (id: string, customAmount?: number, paidDate?: string) => void;
+  addBillCategory: (category: string) => boolean;
+  deleteBillCategory: (category: string) => void;
+  exportBillReportCSV: (billsToExport: BillItem[], label?: string) => void;
   // Loans
   addLoan: (loan: Omit<LoanItem, "id" | "createdAt">) => void;
   updateLoan: (id: string, patch: Partial<LoanItem>) => void;
@@ -177,6 +187,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return Array.from(set);
   }, [state.settings.incomeCategories, state.incomes]);
 
+  const billCategories = useMemo(() => {
+    const base =
+      state.settings.billCategories && state.settings.billCategories.length > 0
+        ? state.settings.billCategories
+        : DEFAULT_BILL_CATEGORIES;
+    const set = new Set<string>(base);
+    for (const bill of state.bills) {
+      if (bill.category?.trim()) set.add(bill.category.trim());
+    }
+    return Array.from(set);
+  }, [state.settings.billCategories, state.bills]);
+
   const syncFromSheets = useCallback(async (silent = false): Promise<boolean> => {
     const current = readClientSnapshot();
     const url = current.settings.appsScriptUrl.trim();
@@ -215,6 +237,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               res.incomeCategories && res.incomeCategories.length > 0
                 ? res.incomeCategories
                 : prev.settings.incomeCategories,
+            billCategories:
+              res.billCategories && res.billCategories.length > 0
+                ? res.billCategories
+                : prev.settings.billCategories,
             spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
             lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
           },
@@ -342,6 +368,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     state.loans,
     state.transactions,
     state.settings.incomeCategories,
+    state.settings.billCategories,
     state.settings.appsScriptUrl,
     state.settings.appsScriptToken,
   ]);
@@ -652,6 +679,116 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const addBillCategory = useCallback((rawName: string): boolean => {
+    const cleaned = rawName.trim();
+    if (!cleaned) return false;
+    let added = false;
+    writeClientState((prev) => {
+      const existing =
+        prev.settings.billCategories && prev.settings.billCategories.length > 0
+          ? prev.settings.billCategories
+          : [...DEFAULT_BILL_CATEGORIES];
+      if (existing.some((c) => c.toLowerCase() === cleaned.toLowerCase())) {
+        return prev;
+      }
+      added = true;
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          billCategories: [...existing, cleaned],
+        },
+      };
+    });
+    if (added) {
+      toast.success(`Bill category "${cleaned}" added`);
+    } else {
+      toast.info(`Category "${cleaned}" already exists`);
+    }
+    return added;
+  }, []);
+
+  const deleteBillCategory = useCallback((category: string) => {
+    writeClientState((prev) => {
+      const existing =
+        prev.settings.billCategories && prev.settings.billCategories.length > 0
+          ? prev.settings.billCategories
+          : [...DEFAULT_BILL_CATEGORIES];
+      const filtered = existing.filter((c) => c !== category);
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          billCategories: filtered.length > 0 ? filtered : ["Other"],
+        },
+      };
+    });
+    toast.success(`Removed bill category "${category}"`);
+  }, []);
+
+  const exportBillReportCSV = useCallback((billsToExport: BillItem[], label = "all") => {
+    const escape = (v: string | number | boolean | undefined) => {
+      const s = String(v ?? "");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    const summaryMap = new Map<
+      string,
+      { count: number; unpaid: number; paid: number; total: number }
+    >();
+    let grandTotal = 0;
+    for (const bill of billsToExport) {
+      const cur = summaryMap.get(bill.category) ?? { count: 0, unpaid: 0, paid: 0, total: 0 };
+      cur.count += 1;
+      if (bill.status === "unpaid") cur.unpaid += bill.amount;
+      else cur.paid += bill.amount;
+      cur.total += bill.amount;
+      grandTotal += bill.amount;
+      summaryMap.set(bill.category, cur);
+    }
+
+    const lines: string[] = [
+      "BILLS CATEGORY SUMMARY REPORT",
+      "Category,Bills Count,Unpaid (PHP),Paid (PHP),Total (PHP),Share (%)",
+    ];
+    Array.from(summaryMap.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .forEach(([cat, s]) => {
+        const share = grandTotal > 0 ? ((s.total / grandTotal) * 100).toFixed(1) : "0.0";
+        lines.push([cat, s.count, s.unpaid, s.paid, s.total, `${share}%`].map(escape).join(","));
+      });
+    lines.push("");
+    lines.push("DETAILED BILL ENTRIES");
+    lines.push("Due Date,Category,Bill Name,Provider,Cycle,Auto-Pay,Status,Account,Amount (PHP),Notes");
+    billsToExport.forEach((b) => {
+      lines.push(
+        [
+          b.dueDate,
+          b.category,
+          b.name,
+          b.provider,
+          b.frequency,
+          b.autoPay ? "Yes" : "No",
+          b.status,
+          b.account,
+          b.amount,
+          b.notes ?? "",
+        ]
+          .map(escape)
+          .join(",")
+      );
+    });
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `finflow-bills-report-${label}-${todayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Exported Bills Category Report CSV");
+  }, []);
+
   const addLoan = useCallback((loan: Omit<LoanItem, "id" | "createdAt">) => {
     const newLoan: LoanItem = {
       ...loan,
@@ -858,6 +995,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       urgentAlerts,
       syncStatus,
       incomeCategories,
+      billCategories,
       addIncome,
       updateIncome,
       deleteIncome,
@@ -869,6 +1007,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateBill,
       deleteBill,
       payBill,
+      addBillCategory,
+      deleteBillCategory,
+      exportBillReportCSV,
       addLoan,
       updateLoan,
       deleteLoan,
@@ -890,6 +1031,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       urgentAlerts,
       syncStatus,
       incomeCategories,
+      billCategories,
       addIncome,
       updateIncome,
       deleteIncome,
@@ -901,6 +1043,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateBill,
       deleteBill,
       payBill,
+      addBillCategory,
+      deleteBillCategory,
+      exportBillReportCSV,
       addLoan,
       updateLoan,
       deleteLoan,

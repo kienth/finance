@@ -253,7 +253,8 @@ export function PayLoanDialog({ loan, onClose }: PayLoanDialogProps) {
 /* ---------- Edit Modals (Bills, Loans, Incomes) ---------- */
 
 function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }) {
-  const { updateBill } = useFinance();
+  const { updateBill, billCategories } = useFinance();
+  const [category, setCategory] = useState(bill.category);
   const [name, setName] = useState(bill.name);
   const [provider, setProvider] = useState(bill.provider);
   const [amount, setAmount] = useState(String(bill.amount));
@@ -264,10 +265,11 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(amount);
-    if (!name.trim() || !val || val <= 0) return;
+    if (!val || val <= 0) return;
     updateBill(bill.id, {
-      name: name.trim(),
-      provider: provider.trim() || "Provider",
+      category,
+      name: name.trim() || category,
+      provider: provider.trim() || category,
       amount: val,
       dueDate,
       autoPay,
@@ -278,10 +280,25 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
+      <div className="space-y-1.5">
+        <Label>Bill Category</Label>
+        <Select value={category} onValueChange={(v) => v && setCategory(v)}>
+          <SelectTrigger className="w-full h-10 sm:h-9">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {billCategories.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label>Bill Name</Label>
-          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Label>Label</Label>
+          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="space-y-1.5">
           <Label>Provider</Label>
@@ -290,7 +307,7 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Amount</Label>
+          <Label>Amount (₱)</Label>
           <Input
             className="h-10 sm:h-9 tabular-nums"
             type="number"

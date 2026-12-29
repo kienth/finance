@@ -18,16 +18,22 @@ export const DEFAULT_INCOME_CATEGORIES: string[] = [
   "Other",
 ];
 
-export type BillCategory =
-  | "Housing"
-  | "Utilities"
-  | "Internet & Phone"
-  | "Insurance"
-  | "Subscriptions"
-  | "Credit Card"
-  | "Education"
-  | "Health"
-  | "Other";
+export type BillCategory = string;
+
+export const DEFAULT_BILL_CATEGORIES: string[] = [
+  "Housing",
+  "Electricity",
+  "Water",
+  "Utilities",
+  "Internet & Phone",
+  "Insurance",
+  "Subscriptions",
+  "Credit Card",
+  "Education",
+  "Health",
+  "Condo / HOA",
+  "Other",
+];
 
 export type ExpenseCategory =
   | "Food & Dining"
@@ -126,6 +132,7 @@ export interface AppSettings {
   reminderEmail?: string;
   spreadsheetUrl?: string | null;
   incomeCategories?: string[];
+  billCategories?: string[];
   lastSyncedAt: string | null;
 }
 
