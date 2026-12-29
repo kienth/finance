@@ -1,0 +1,585 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
+import { toast } from "sonner";
+import type {
+  AppSettings,
+  BillItem,
+  DueAlertItem,
+  FinanceState,
+  IncomeItem,
+  LoanItem,
+  TransactionItem,
+} from "@/types/finance";
+import { createDemoState, createEmptyState } from "@/lib/demo-data";
+import {
+  addMonthsISO,
+  advanceByFrequency,
+  computeDueAlerts,
+  formatCurrency,
+  generateId,
+  todayISO,
+} from "@/lib/format";
+
+const STORAGE_KEY = "finflow_ledger_state_v1";
+
+// Module-level external store backed by localStorage (React 19 useSyncExternalStore)
+const SERVER_SNAPSHOT: FinanceState = createDemoState();
+let clientSnapshot: FinanceState | null = null;
+const listeners = new Set<() => void>();
+
+function readClientSnapshot(): FinanceState {
+  if (clientSnapshot) return clientSnapshot;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as FinanceState;
+      if (parsed && Array.isArray(parsed.transactions) && parsed.settings) {
+        clientSnapshot = parsed;
+        return clientSnapshot;
+      }
+    }
+  } catch {
+    // Fall back to demo state
+  }
+  clientSnapshot = createDemoState();
+  return clientSnapshot;
+}
+
+function writeClientState(updater: (prev: FinanceState) => FinanceState) {
+  const prev = readClientSnapshot();
+  const next = updater(prev);
+  clientSnapshot = next;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribeStore(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      clientSnapshot = null;
+      listener();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getServerSnapshot(): FinanceState {
+  return SERVER_SNAPSHOT;
+}
+
+interface FinanceContextValue {
+  state: FinanceState;
+  dueAlerts: DueAlertItem[];
+  urgentAlerts: DueAlertItem[];
+  // Incomes
+  addIncome: (income: Omit<IncomeItem, "id" | "createdAt">, alsoLogTransaction?: boolean) => void;
+  updateIncome: (id: string, patch: Partial<IncomeItem>) => void;
+  deleteIncome: (id: string) => void;
+  markIncomeReceived: (id: string) => void;
+  // Bills
+  addBill: (bill: Omit<BillItem, "id" | "createdAt">) => void;
+  updateBill: (id: string, patch: Partial<BillItem>) => void;
+  deleteBill: (id: string) => void;
+  payBill: (id: string, customAmount?: number, paidDate?: string) => void;
+  // Loans
+  addLoan: (loan: Omit<LoanItem, "id" | "createdAt">) => void;
+  updateLoan: (id: string, patch: Partial<LoanItem>) => void;
+  deleteLoan: (id: string) => void;
+  logLoanPayment: (id: string, amount: number, paidDate?: string, note?: string) => void;
+  // Transactions
+  addTransaction: (tx: Omit<TransactionItem, "id" | "createdAt">) => void;
+  deleteTransaction: (id: string) => void;
+  // Settings & Data management
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  replaceData: (data: Partial<FinanceState>) => void;
+  resetDemoData: () => void;
+  clearAllData: () => void;
+  exportJSON: () => void;
+  exportTransactionsCSV: () => void;
+  importJSON: (jsonText: string) => boolean;
+}
+
+const FinanceContext = createContext<FinanceContextValue | null>(null);
+
+export function FinanceProvider({ children }: { children: React.ReactNode }) {
+  const state = useSyncExternalStore(subscribeStore, readClientSnapshot, getServerSnapshot);
+
+  const dueAlerts = useMemo(
+    () => computeDueAlerts(state.bills, state.loans, state.settings.reminderDays),
+    [state.bills, state.loans, state.settings.reminderDays]
+  );
+
+  const urgentAlerts = useMemo(
+    () => dueAlerts.filter((a) => a.urgency === "overdue" || a.urgency === "today" || a.urgency === "soon"),
+    [dueAlerts]
+  );
+
+  // Trigger browser notification once per session if enabled and urgent alerts exist
+  useEffect(() => {
+    if (!state.settings.browserNotifications || urgentAlerts.length === 0) return;
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+
+    const sessionKey = `finflow_notified_${todayISO()}`;
+    if (window.sessionStorage.getItem(sessionKey)) return;
+
+    const overdueCount = urgentAlerts.filter((a) => a.urgency === "overdue").length;
+    const todayCount = urgentAlerts.filter((a) => a.urgency === "today").length;
+    const body =
+      overdueCount > 0
+        ? `${overdueCount} overdue and ${urgentAlerts.length - overdueCount} upcoming due items need attention.`
+        : todayCount > 0
+        ? `${todayCount} payment(s) due today and ${urgentAlerts.length - todayCount} coming up soon.`
+        : `${urgentAlerts.length} payment(s) due within the next ${state.settings.reminderDays} days.`;
+
+    try {
+      new Notification("FinFlow Due Date Reminder", { body });
+      window.sessionStorage.setItem(sessionKey, "1");
+    } catch {
+      // Ignore browser notification errors
+    }
+  }, [state.settings.browserNotifications, state.settings.reminderDays, urgentAlerts]);
+
+  const addIncome = useCallback(
+    (income: Omit<IncomeItem, "id" | "createdAt">, alsoLogTransaction = true) => {
+      const id = generateId("inc");
+      const createdAt = new Date().toISOString();
+      const newIncome: IncomeItem = { ...income, id, createdAt };
+
+      writeClientState((prev) => {
+        const nextTransactions =
+          alsoLogTransaction && income.status === "received"
+            ? [
+                {
+                  id: generateId("tx"),
+                  type: "in" as const,
+                  kind: "income" as const,
+                  title: income.name,
+                  category: income.category,
+                  amount: income.amount,
+                  date: income.receivedDate,
+                  account: income.account,
+                  relatedId: id,
+                  notes: income.notes,
+                  createdAt,
+                },
+                ...prev.transactions,
+              ]
+            : prev.transactions;
+        return {
+          ...prev,
+          incomes: [newIncome, ...prev.incomes],
+          transactions: nextTransactions,
+        };
+      });
+      toast.success(`Income "${income.name}" added`);
+    },
+    []
+  );
+
+  const updateIncome = useCallback((id: string, patch: Partial<IncomeItem>) => {
+    writeClientState((prev) => ({
+      ...prev,
+      incomes: prev.incomes.map((i) => (i.id === id ? { ...i, ...patch } : i)),
+    }));
+    toast.success("Income updated");
+  }, []);
+
+  const deleteIncome = useCallback((id: string) => {
+    writeClientState((prev) => ({
+      ...prev,
+      incomes: prev.incomes.filter((i) => i.id !== id),
+    }));
+    toast.success("Income deleted");
+  }, []);
+
+  const markIncomeReceived = useCallback((id: string) => {
+    const today = todayISO();
+    const createdAt = new Date().toISOString();
+    writeClientState((prev) => {
+      const target = prev.incomes.find((i) => i.id === id);
+      if (!target) return prev;
+      const nextDate =
+        target.frequency !== "once" ? advanceByFrequency(today, target.frequency) : undefined;
+      const updatedIncomes = prev.incomes.map((i) =>
+        i.id === id
+          ? {
+              ...i,
+              status: "received" as const,
+              receivedDate: today,
+              nextExpectedDate: nextDate,
+            }
+          : i
+      );
+      const tx: TransactionItem = {
+        id: generateId("tx"),
+        type: "in",
+        kind: "income",
+        title: target.name,
+        category: target.category,
+        amount: target.amount,
+        date: today,
+        account: target.account,
+        relatedId: target.id,
+        notes: target.notes,
+        createdAt,
+      };
+      return {
+        ...prev,
+        incomes: updatedIncomes,
+        transactions: [tx, ...prev.transactions],
+      };
+    });
+    toast.success("Income marked received & logged to cash flow");
+  }, []);
+
+  const addBill = useCallback((bill: Omit<BillItem, "id" | "createdAt">) => {
+    const newBill: BillItem = {
+      ...bill,
+      id: generateId("bill"),
+      createdAt: new Date().toISOString(),
+    };
+    writeClientState((prev) => ({ ...prev, bills: [newBill, ...prev.bills] }));
+    toast.success(`Bill "${bill.name}" added`);
+  }, []);
+
+  const updateBill = useCallback((id: string, patch: Partial<BillItem>) => {
+    writeClientState((prev) => ({
+      ...prev,
+      bills: prev.bills.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+    }));
+    toast.success("Bill updated");
+  }, []);
+
+  const deleteBill = useCallback((id: string) => {
+    writeClientState((prev) => ({
+      ...prev,
+      bills: prev.bills.filter((b) => b.id !== id),
+    }));
+    toast.success("Bill removed");
+  }, []);
+
+  const payBill = useCallback((id: string, customAmount?: number, paidDate?: string) => {
+    const payDate = paidDate || todayISO();
+    const createdAt = new Date().toISOString();
+
+    writeClientState((prev) => {
+      const target = prev.bills.find((b) => b.id === id);
+      if (!target) return prev;
+
+      const amount = customAmount ?? target.amount;
+      const isRecurring = target.frequency !== "once";
+      const nextDueDate = isRecurring ? advanceByFrequency(target.dueDate, target.frequency) : target.dueDate;
+
+      const updatedBills = prev.bills.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              status: isRecurring ? ("unpaid" as const) : ("paid" as const),
+              dueDate: nextDueDate,
+              lastPaidDate: payDate,
+            }
+          : b
+      );
+
+      const tx: TransactionItem = {
+        id: generateId("tx"),
+        type: "out",
+        kind: "bill_payment",
+        title: `${target.name} (${target.provider})`,
+        category: "Bills & Utilities",
+        amount,
+        date: payDate,
+        account: target.account,
+        relatedId: target.id,
+        notes: isRecurring ? `Next due scheduled for ${nextDueDate}` : target.notes,
+        createdAt,
+      };
+
+      toast.success(
+        isRecurring
+          ? `Paid ${formatCurrency(amount, prev.settings.currency)} — next due moved to ${nextDueDate}`
+          : `Bill "${target.name}" marked paid & logged`
+      );
+
+      return {
+        ...prev,
+        bills: updatedBills,
+        transactions: [tx, ...prev.transactions],
+      };
+    });
+  }, []);
+
+  const addLoan = useCallback((loan: Omit<LoanItem, "id" | "createdAt">) => {
+    const newLoan: LoanItem = {
+      ...loan,
+      id: generateId("loan"),
+      createdAt: new Date().toISOString(),
+    };
+    writeClientState((prev) => ({ ...prev, loans: [newLoan, ...prev.loans] }));
+    toast.success(`Loan "${loan.name}" added`);
+  }, []);
+
+  const updateLoan = useCallback((id: string, patch: Partial<LoanItem>) => {
+    writeClientState((prev) => ({
+      ...prev,
+      loans: prev.loans.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+    }));
+    toast.success("Loan updated");
+  }, []);
+
+  const deleteLoan = useCallback((id: string) => {
+    writeClientState((prev) => ({
+      ...prev,
+      loans: prev.loans.filter((l) => l.id !== id),
+    }));
+    toast.success("Loan removed");
+  }, []);
+
+  const logLoanPayment = useCallback(
+    (id: string, amount: number, paidDate?: string, note?: string) => {
+      const payDate = paidDate || todayISO();
+      const createdAt = new Date().toISOString();
+
+      writeClientState((prev) => {
+        const target = prev.loans.find((l) => l.id === id);
+        if (!target) return prev;
+
+        const nextBalance = Math.max(0, Number((target.remainingBalance - amount).toFixed(2)));
+        const paidOff = nextBalance <= 0;
+        const nextDue = addMonthsISO(target.nextDueDate, 1);
+
+        const updatedLoans = prev.loans.map((l) =>
+          l.id === id
+            ? {
+                ...l,
+                remainingBalance: nextBalance,
+                status: paidOff ? ("paid_off" as const) : ("active" as const),
+                paymentsMade: l.paymentsMade + 1,
+                nextDueDate: paidOff ? l.nextDueDate : nextDue,
+              }
+            : l
+        );
+
+        const tx: TransactionItem = {
+          id: generateId("tx"),
+          type: "out",
+          kind: "loan_payment",
+          title: `${target.name} Payment`,
+          category: "Loan Payment",
+          amount,
+          date: payDate,
+          account: "Bank",
+          relatedId: target.id,
+          notes: note || `${target.lender} — Remaining: ${formatCurrency(nextBalance, prev.settings.currency)}`,
+          createdAt,
+        };
+
+        toast.success(
+          paidOff
+            ? `Congratulations! "${target.name}" is completely paid off!`
+            : `Logged ${formatCurrency(amount, prev.settings.currency)} toward "${target.name}"`
+        );
+
+        return {
+          ...prev,
+          loans: updatedLoans,
+          transactions: [tx, ...prev.transactions],
+        };
+      });
+    },
+    []
+  );
+
+  const addTransaction = useCallback((tx: Omit<TransactionItem, "id" | "createdAt">) => {
+    const newTx: TransactionItem = {
+      ...tx,
+      id: generateId("tx"),
+      createdAt: new Date().toISOString(),
+    };
+    writeClientState((prev) => ({ ...prev, transactions: [newTx, ...prev.transactions] }));
+    toast.success(`${tx.type === "in" ? "Inflow" : "Outflow"} logged`);
+  }, []);
+
+  const deleteTransaction = useCallback((id: string) => {
+    writeClientState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((t) => t.id !== id),
+    }));
+    toast.success("Transaction removed");
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    writeClientState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch },
+    }));
+  }, []);
+
+  const replaceData = useCallback((data: Partial<FinanceState>) => {
+    writeClientState((prev) => ({
+      incomes: data.incomes ?? prev.incomes,
+      bills: data.bills ?? prev.bills,
+      loans: data.loans ?? prev.loans,
+      transactions: data.transactions ?? prev.transactions,
+      settings: {
+        ...prev.settings,
+        ...(data.settings ?? {}),
+        lastSyncedAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const resetDemoData = useCallback(() => {
+    writeClientState(() => createDemoState());
+    toast.success("Demo finance data loaded");
+  }, []);
+
+  const clearAllData = useCallback(() => {
+    writeClientState((prev) => ({
+      ...createEmptyState(),
+      settings: prev.settings,
+    }));
+    toast.success("All records cleared");
+  }, []);
+
+  const exportJSON = useCallback(() => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `finflow-backup-${todayISO()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Exported JSON backup");
+  }, [state]);
+
+  const exportTransactionsCSV = useCallback(() => {
+    const headers = ["Date", "Type", "Kind", "Title", "Category", "Amount", "Account", "Notes"];
+    const escape = (v: string | number | undefined) => {
+      const s = String(v ?? "");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = state.transactions.map((t) => [
+      t.date,
+      t.type.toUpperCase(),
+      t.kind,
+      t.title,
+      t.category,
+      t.type === "in" ? t.amount : -t.amount,
+      t.account,
+      t.notes ?? "",
+    ]);
+    const csv = [headers.join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `finflow-transactions-${todayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Exported transactions CSV");
+  }, [state.transactions]);
+
+  const importJSON = useCallback((jsonText: string): boolean => {
+    try {
+      const parsed = JSON.parse(jsonText) as FinanceState;
+      if (!parsed || !Array.isArray(parsed.transactions)) {
+        toast.error("Invalid backup file format");
+        return false;
+      }
+      writeClientState((prev) => ({
+        incomes: Array.isArray(parsed.incomes) ? parsed.incomes : [],
+        bills: Array.isArray(parsed.bills) ? parsed.bills : [],
+        loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+        transactions: parsed.transactions,
+        settings: { ...prev.settings, ...(parsed.settings ?? {}) },
+      }));
+      toast.success("Backup restored successfully");
+      return true;
+    } catch {
+      toast.error("Could not parse JSON file");
+      return false;
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      state,
+      dueAlerts,
+      urgentAlerts,
+      addIncome,
+      updateIncome,
+      deleteIncome,
+      markIncomeReceived,
+      addBill,
+      updateBill,
+      deleteBill,
+      payBill,
+      addLoan,
+      updateLoan,
+      deleteLoan,
+      logLoanPayment,
+      addTransaction,
+      deleteTransaction,
+      updateSettings,
+      replaceData,
+      resetDemoData,
+      clearAllData,
+      exportJSON,
+      exportTransactionsCSV,
+      importJSON,
+    }),
+    [
+      state,
+      dueAlerts,
+      urgentAlerts,
+      addIncome,
+      updateIncome,
+      deleteIncome,
+      markIncomeReceived,
+      addBill,
+      updateBill,
+      deleteBill,
+      payBill,
+      addLoan,
+      updateLoan,
+      deleteLoan,
+      logLoanPayment,
+      addTransaction,
+      deleteTransaction,
+      updateSettings,
+      replaceData,
+      resetDemoData,
+      clearAllData,
+      exportJSON,
+      exportTransactionsCSV,
+      importJSON,
+    ]
+  );
+
+  return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
+}
+
+export function useFinance() {
+  const ctx = useContext(FinanceContext);
+  if (!ctx) throw new Error("useFinance must be used within FinanceProvider");
+  return ctx;
+}
