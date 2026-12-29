@@ -65,7 +65,7 @@ export async function pushStateToAppsScript(
   if (!url.trim()) {
     return { ok: false, message: "Apps Script URL is not configured." };
   }
-  const currencySymbol = CURRENCIES[state.settings.currency]?.symbol ?? "$";
+  const currencySymbol = CURRENCIES[state.settings.currency]?.symbol ?? "₱";
   try {
     const res = await fetch(url.trim(), {
       method: "POST",

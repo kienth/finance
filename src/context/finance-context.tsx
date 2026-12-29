@@ -51,7 +51,13 @@ function readClientSnapshot(): FinanceState {
     if (raw) {
       const parsed = JSON.parse(raw) as FinanceState;
       if (parsed && Array.isArray(parsed.transactions) && parsed.settings) {
-        clientSnapshot = parsed;
+        clientSnapshot = {
+          ...parsed,
+          settings: {
+            ...parsed.settings,
+            currency: "PHP",
+          },
+        };
         return clientSnapshot;
       }
     }
@@ -611,7 +617,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     writeClientState((prev) => ({
       ...prev,
-      settings: { ...prev.settings, ...patch },
+      settings: { ...prev.settings, ...patch, currency: "PHP" },
     }));
   }, []);
 

@@ -34,7 +34,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useFinance } from "@/context/finance-context";
-import { CURRENCIES } from "@/lib/format";
 import {
   configureAppsScriptNotifications,
   pullStateFromAppsScript,
@@ -42,7 +41,6 @@ import {
   sendTestDueEmail,
   testAppsScriptConnection,
 } from "@/lib/appscript-client";
-import type { CurrencyCode } from "@/types/finance";
 
 export function SettingsView() {
   const {
@@ -62,7 +60,7 @@ export function SettingsView() {
   const [emailBusy, setEmailBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const currencySymbol = CURRENCIES[settings.currency]?.symbol ?? "$";
+  const currencySymbol = "₱";
 
   const handleNotificationToggle = async (checked: boolean) => {
     if (!checked) {
@@ -193,22 +191,13 @@ export function SettingsView() {
         <CardContent className="space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Display Currency</Label>
-              <Select
-                value={settings.currency}
-                onValueChange={(v) => v && updateSettings({ currency: v as CurrencyCode })}
-              >
-                <SelectTrigger className="w-full h-10 sm:h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(CURRENCIES).map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Currency</Label>
+              <div className="flex h-10 sm:h-9 w-full items-center justify-between rounded-lg border bg-muted/40 px-3 text-sm font-medium">
+                <span>Philippine Peso (₱)</span>
+                <Badge variant="secondary" className="text-[11px]">
+                  PHP
+                </Badge>
+              </div>
             </div>
 
             <div className="space-y-1.5">

@@ -14,21 +14,23 @@ export const CURRENCIES: Record<
   CAD: { code: "CAD", symbol: "C$", label: "Canadian Dollar (C$)", locale: "en-CA" },
 };
 
-export function formatCurrency(amount: number, currency: CurrencyCode = "USD"): string {
-  const cfg = CURRENCIES[currency] ?? CURRENCIES.USD;
+export function formatCurrency(amount: number, _currency: CurrencyCode = "PHP"): string {
+  void _currency;
+  const cfg = CURRENCIES.PHP;
   try {
     return new Intl.NumberFormat(cfg.locale, {
       style: "currency",
       currency: cfg.code,
-      maximumFractionDigits: cfg.code === "JPY" ? 0 : 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   } catch {
-    return `${cfg.symbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 }
 
-export function formatCompactCurrency(amount: number, currency: CurrencyCode = "USD"): string {
-  const cfg = CURRENCIES[currency] ?? CURRENCIES.USD;
+export function formatCompactCurrency(amount: number, _currency: CurrencyCode = "PHP"): string {
+  void _currency;
+  const cfg = CURRENCIES.PHP;
   try {
     return new Intl.NumberFormat(cfg.locale, {
       style: "currency",
@@ -37,7 +39,7 @@ export function formatCompactCurrency(amount: number, currency: CurrencyCode = "
       maximumFractionDigits: 1,
     }).format(amount);
   } catch {
-    return formatCurrency(amount, currency);
+    return formatCurrency(amount, "PHP");
   }
 }
 

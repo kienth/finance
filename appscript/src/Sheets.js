@@ -137,9 +137,9 @@ function ensureSummaryTab_(ss) {
     .setFontColor("#ffffff")
     .setFontWeight("bold");
 
-  // Format currency rows
-  sheet.getRange("B6:B11").setNumberFormat("#,##0.00");
-  sheet.getRange("B13:B14").setNumberFormat("#,##0.00");
+  // Format currency rows in Philippine Peso (₱)
+  sheet.getRange("B6:B11").setNumberFormat('"₱"#,##0.00');
+  sheet.getRange("B13:B14").setNumberFormat('"₱"#,##0.00');
   sheet.getRange("B12").setNumberFormat("#,##0");
   sheet.getRange("B15").setNumberFormat("#,##0");
   sheet.getRange("A6:A15").setFontWeight("bold");
@@ -238,7 +238,7 @@ function writeSheetRecords(sheetName, columns, records) {
       col === "remainingBalance" ||
       col === "monthlyPayment"
     ) {
-      sheet.getRange(2, idx + 1, rows.length, 1).setNumberFormat("#,##0.00");
+      sheet.getRange(2, idx + 1, rows.length, 1).setNumberFormat('"₱"#,##0.00');
     }
   });
 }

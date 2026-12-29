@@ -29,17 +29,10 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useFinance } from "@/context/finance-context";
-import { CURRENCIES, formatCurrency, formatShortDate } from "@/lib/format";
+import { formatCurrency, formatShortDate } from "@/lib/format";
 import { UrgencyBadge } from "@/components/urgency-badge";
 import { QuickAddDialog, type QuickAddTab } from "@/components/modals/quick-add-dialog";
 import {
@@ -57,7 +50,7 @@ import { BillsView } from "@/components/views/bills-view";
 import { LoansView } from "@/components/views/loans-view";
 import { DueDatesView } from "@/components/views/due-dates-view";
 import { SettingsView } from "@/components/views/settings-view";
-import type { BillItem, CurrencyCode, IncomeItem, LoanItem } from "@/types/finance";
+import type { BillItem, IncomeItem, LoanItem } from "@/types/finance";
 
 const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -105,7 +98,7 @@ function updateBrowserHash(view: NavView) {
 }
 
 export function FinanceApp() {
-  const { state, urgentAlerts, syncStatus, syncFromSheets, updateSettings } = useFinance();
+  const { state, urgentAlerts, syncStatus, syncFromSheets } = useFinance();
   const { resolvedTheme, setTheme } = useTheme();
 
   const activeView = useSyncExternalStore(
@@ -310,26 +303,6 @@ export function FinanceApp() {
                   </SheetTitle>
                 </SheetHeader>
                 {renderNavLinks()}
-                <div className="px-4 py-2 border-t">
-                  <div className="text-[11px] font-medium text-muted-foreground mb-1.5">
-                    Display Currency
-                  </div>
-                  <Select
-                    value={state.settings.currency}
-                    onValueChange={(v) => v && updateSettings({ currency: v as CurrencyCode })}
-                  >
-                    <SelectTrigger className="w-full h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.values(CURRENCIES).map((c) => (
-                        <SelectItem key={c.code} value={c.code}>
-                          {c.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <Separator />
                 {renderSyncCard()}
               </SheetContent>
@@ -370,22 +343,10 @@ export function FinanceApp() {
               </Button>
             )}
 
-            {/* Quick Currency Selector (Tablet/Desktop) */}
-            <Select
-              value={state.settings.currency}
-              onValueChange={(v) => v && updateSettings({ currency: v as CurrencyCode })}
-            >
-              <SelectTrigger className="w-[88px] hidden sm:flex" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.values(CURRENCIES).map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.code} ({c.symbol})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* Fixed Philippine Peso Indicator */}
+            <Badge variant="outline" className="hidden sm:inline-flex h-8 px-2.5 text-xs font-medium">
+              PHP (₱)
+            </Badge>
 
             {/* Due Date Notification Bell */}
             <Popover>

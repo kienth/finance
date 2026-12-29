@@ -19,7 +19,7 @@ export function createDemoState(): FinanceState {
 
   return {
     settings: {
-      currency: "USD",
+      currency: "PHP",
       reminderDays: 7,
       browserNotifications: false,
       appsScriptUrl: "",
@@ -581,7 +581,7 @@ export function createDemoState(): FinanceState {
 export function createEmptyState(): FinanceState {
   return {
     settings: {
-      currency: "USD",
+      currency: "PHP",
       reminderDays: 7,
       browserNotifications: false,
       appsScriptUrl: "",
