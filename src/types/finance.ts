@@ -2,14 +2,21 @@ export type CurrencyCode = "USD" | "PHP" | "EUR" | "GBP" | "SGD" | "JPY" | "AUD"
 
 export type Frequency = "once" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
 
-export type IncomeCategory =
-  | "Salary"
-  | "Freelance"
-  | "Business"
-  | "Investments"
-  | "Rental"
-  | "Bonus"
-  | "Other";
+export type IncomeCategory = string;
+
+export const DEFAULT_INCOME_CATEGORIES: string[] = [
+  "Salary",
+  "Business",
+  "Freelance",
+  "Side Hustle",
+  "Investments",
+  "Rental",
+  "Commission",
+  "Bonus",
+  "Remittance",
+  "Allowance",
+  "Other",
+];
 
 export type BillCategory =
   | "Housing"
@@ -118,6 +125,7 @@ export interface AppSettings {
   autoSync?: boolean;
   reminderEmail?: string;
   spreadsheetUrl?: string | null;
+  incomeCategories?: string[];
   lastSyncedAt: string | null;
 }
 

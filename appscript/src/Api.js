@@ -83,12 +83,21 @@ function doGet(e) {
         FINFLOW_CONFIG.SCHEMAS.Transactions
       );
 
+      let savedCategories = [];
+      try {
+        const rawCats = getProp(FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES);
+        if (rawCats) savedCategories = JSON.parse(rawCats);
+      } catch (e) {
+        savedCategories = [];
+      }
+
       return jsonResponse_({
         ok: true,
         message: "Pulled latest records from Google Sheets.",
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
         version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
+        incomeCategories: Array.isArray(savedCategories) && savedCategories.length ? savedCategories : undefined,
         data: {
           incomes: incomes,
           bills: bills,
@@ -153,6 +162,12 @@ function doPost(e) {
         }
         if (body.config.currencySymbol) {
           setProp(FINFLOW_CONFIG.PROP_KEYS.CURRENCY_SYMBOL, String(body.config.currencySymbol));
+        }
+        if (Array.isArray(body.config.incomeCategories) && body.config.incomeCategories.length) {
+          setProp(
+            FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES,
+            JSON.stringify(body.config.incomeCategories)
+          );
         }
       }
 

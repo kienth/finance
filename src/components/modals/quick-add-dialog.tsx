@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Landmark, Receipt } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Receipt, Sparkles } from "lucide-react";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,27 +17,16 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFinance } from "@/context/finance-context";
-import { todayISO, addMonthsISO } from "@/lib/format";
+import { todayISO, addMonthsISO, formatCurrency } from "@/lib/format";
 import type {
   BillCategory,
   ExpenseCategory,
   Frequency,
-  IncomeCategory,
   LoanType,
   PaymentAccount,
 } from "@/types/finance";
 
 export type QuickAddTab = "income" | "expense" | "bill" | "loan";
-
-const INCOME_CATEGORIES: IncomeCategory[] = [
-  "Salary",
-  "Freelance",
-  "Business",
-  "Investments",
-  "Rental",
-  "Bonus",
-  "Other",
-];
 
 const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "Food & Dining",
@@ -84,18 +73,51 @@ interface QuickAddDialogProps {
 }
 
 export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAddDialogProps) {
-  const { addIncome, addBill, addLoan, addTransaction } = useFinance();
+  const {
+    state,
+    incomeCategories,
+    addIncome,
+    addIncomeCategory,
+    addBill,
+    addLoan,
+    addTransaction,
+  } = useFinance();
 
   // Income form state
   const [incName, setIncName] = useState("");
   const [incSource, setIncSource] = useState("");
-  const [incCategory, setIncCategory] = useState<IncomeCategory>("Salary");
+  const [incCategory, setIncCategory] = useState<string>(incomeCategories[0] ?? "Salary");
   const [incAmount, setIncAmount] = useState("");
   const [incFreq, setIncFreq] = useState<Frequency>("monthly");
   const [incDate, setIncDate] = useState(todayISO());
   const [incStatus, setIncStatus] = useState<"received" | "expected">("received");
   const [incAccount, setIncAccount] = useState<PaymentAccount>("Bank");
   const [incNotes, setIncNotes] = useState("");
+  const [showNewCatInput, setShowNewCatInput] = useState(false);
+  const [newCatDraft, setNewCatDraft] = useState("");
+
+  // Unique saved income presets so users can 1-tap select an existing income without typing
+  const savedIncomePresets = useMemo(() => {
+    const seen = new Set<string>();
+    const list = [];
+    for (const inc of state.incomes) {
+      const key = `${inc.category}::${inc.name}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(inc);
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, [state.incomes]);
+
+  const handleAddInlineCategory = () => {
+    const cleaned = newCatDraft.trim();
+    if (!cleaned) return;
+    addIncomeCategory(cleaned);
+    setIncCategory(cleaned);
+    setNewCatDraft("");
+    setShowNewCatInput(false);
+  };
 
   // Expense form state
   const [expTitle, setExpTitle] = useState("");
@@ -131,11 +153,12 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const handleIncomeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(incAmount);
-    if (!incName.trim() || !amount || amount <= 0) return;
+    const chosenCategory = incCategory || incomeCategories[0] || "Other";
+    if (!amount || amount <= 0) return;
     addIncome({
-      name: incName.trim(),
-      source: incSource.trim() || "Direct",
-      category: incCategory,
+      name: incName.trim() || chosenCategory,
+      source: incSource.trim() || chosenCategory,
+      category: chosenCategory,
       amount,
       frequency: incFreq,
       receivedDate: incDate,
@@ -264,33 +287,71 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* INCOME */}
         <TabsContent value="income" className="pt-3 animate-view-enter">
           <form onSubmit={handleIncomeSubmit} className="space-y-3">
+            {/* 1-Tap Quick Fill from Existing Incomes */}
+            {savedIncomePresets.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                  <Sparkles className="size-3 text-primary" />
+                  Quick Select Saved Income (1-tap fill)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedIncomePresets.map((preset) => (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      size="xs"
+                      variant={
+                        incCategory === preset.category && incName === preset.name
+                          ? "default"
+                          : "outline"
+                      }
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        setIncCategory(preset.category);
+                        setIncName(preset.name);
+                        setIncSource(preset.source);
+                        setIncAmount(String(preset.amount));
+                        setIncFreq(preset.frequency);
+                        setIncAccount(preset.account);
+                      }}
+                    >
+                      {preset.name} ({formatCurrency(preset.amount)})
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Primary Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="inc-name">Income Name *</Label>
-                <Input
-                  id="inc-name"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Monthly Salary"
-                  value={incName}
-                  onChange={(e) => setIncName(e.target.value)}
-                  required
-                />
+                <div className="flex items-center justify-between">
+                  <Label>Income Category *</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCatInput((v) => !v)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    <Plus className="size-3" />
+                    New Category
+                  </button>
+                </div>
+                <Select value={incCategory} onValueChange={(v) => v && setIncCategory(v)}>
+                  <SelectTrigger className="w-full h-10 sm:h-9">
+                    <SelectValue placeholder="Select income category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {incomeCategories.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="inc-source">Source / Payer</Label>
-                <Input
-                  id="inc-source"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Acme Corp"
-                  value={incSource}
-                  onChange={(e) => setIncSource(e.target.value)}
-                />
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="inc-amount">Amount *</Label>
+                <Label htmlFor="inc-amount">Amount (₱) *</Label>
                 <Input
                   id="inc-amount"
                   className="h-10 sm:h-9 tabular-nums"
@@ -304,20 +365,48 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                   required
                 />
               </div>
+            </div>
+
+            {showNewCatInput && (
+              <div className="flex items-center gap-2 rounded-xl border bg-muted/40 p-2">
+                <Input
+                  className="h-8 text-xs bg-background"
+                  placeholder="e.g. Shopee Store, Husband Salary, Grab..."
+                  value={newCatDraft}
+                  onChange={(e) => setNewCatDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddInlineCategory();
+                    }
+                  }}
+                />
+                <Button type="button" size="xs" className="h-8 shrink-0" onClick={handleAddInlineCategory}>
+                  Add
+                </Button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select value={incCategory} onValueChange={(v) => v && setIncCategory(v as IncomeCategory)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INCOME_CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="inc-name">Label (Optional — defaults to category)</Label>
+                <Input
+                  id="inc-name"
+                  className="h-10 sm:h-9"
+                  placeholder={`Defaults to "${incCategory}"`}
+                  value={incName}
+                  onChange={(e) => setIncName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="inc-source">Source / Payer (Optional)</Label>
+                <Input
+                  id="inc-source"
+                  className="h-10 sm:h-9"
+                  placeholder="e.g. Employer, Client"
+                  value={incSource}
+                  onChange={(e) => setIncSource(e.target.value)}
+                />
               </div>
             </div>
 

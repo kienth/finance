@@ -5,6 +5,7 @@ export interface SyncResponse {
   ok: boolean;
   message: string;
   data?: Partial<FinanceState>;
+  incomeCategories?: string[];
   spreadsheetUrl?: string;
   version?: string;
   syncedAt?: string;
@@ -83,6 +84,7 @@ export async function pushStateToAppsScript(
           reminderDays: state.settings.reminderDays,
           reminderEmail: state.settings.reminderEmail ?? "",
           currencySymbol,
+          incomeCategories: state.settings.incomeCategories ?? [],
         },
       }),
     });
@@ -126,6 +128,7 @@ export async function pullStateFromAppsScript(
       ok: Boolean(json.ok),
       message: json.message ?? "Pulled latest data from Google Sheets.",
       data: json.data,
+      incomeCategories: json.incomeCategories,
       spreadsheetUrl: json.spreadsheetUrl,
       version: json.version,
       syncedAt: json.syncedAt ?? new Date().toISOString(),

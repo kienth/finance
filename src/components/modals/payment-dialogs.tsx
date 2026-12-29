@@ -6,6 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useFinance } from "@/context/finance-context";
 import { formatCurrency, todayISO } from "@/lib/format";
 import type { BillItem, IncomeItem, LoanItem } from "@/types/finance";
@@ -454,7 +461,8 @@ export function EditLoanDialog({ loan, onClose }: { loan: LoanItem | null; onClo
 }
 
 function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () => void }) {
-  const { updateIncome } = useFinance();
+  const { updateIncome, incomeCategories } = useFinance();
+  const [category, setCategory] = useState(income.category);
   const [name, setName] = useState(income.name);
   const [source, setSource] = useState(income.source);
   const [amount, setAmount] = useState(String(income.amount));
@@ -463,10 +471,11 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(amount);
-    if (!name.trim() || !val || val <= 0) return;
+    if (!val || val <= 0) return;
     updateIncome(income.id, {
-      name: name.trim(),
-      source: source.trim() || "Direct",
+      category,
+      name: name.trim() || category,
+      source: source.trim() || category,
       amount: val,
       receivedDate,
     });
@@ -475,10 +484,25 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
+      <div className="space-y-1.5">
+        <Label>Income Category</Label>
+        <Select value={category} onValueChange={(v) => v && setCategory(v)}>
+          <SelectTrigger className="w-full h-10 sm:h-9">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {incomeCategories.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label>Income Name</Label>
-          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Label>Label</Label>
+          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="space-y-1.5">
           <Label>Source</Label>
@@ -487,7 +511,7 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Amount</Label>
+          <Label>Amount (₱)</Label>
           <Input
             className="h-10 sm:h-9 tabular-nums"
             type="number"

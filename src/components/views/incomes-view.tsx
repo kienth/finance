@@ -1,18 +1,32 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
+  BarChart3,
   CheckCircle2,
   Clock,
+  Download,
   Pencil,
   Plus,
   Repeat,
+  Tag,
   Trash2,
   TrendingUp,
+  X,
 } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { ResponsiveModal } from "@/components/ui/responsive-modal";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -21,8 +35,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 import { useFinance } from "@/context/finance-context";
-import { formatCurrency, formatShortDate, monthlyEquivalent } from "@/lib/format";
+import {
+  formatCompactCurrency,
+  formatCurrency,
+  formatMonthLabel,
+  formatShortDate,
+  getMonthKey,
+  monthlyEquivalent,
+} from "@/lib/format";
 import type { IncomeItem } from "@/types/finance";
 
 const MIX_COLORS = [
@@ -33,64 +60,195 @@ const MIX_COLORS = [
   "var(--chart-2)",
 ];
 
+const categoryBarConfig = {
+  total: {
+    label: "Total Income",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig;
+
 interface IncomesViewProps {
   onAddIncome: () => void;
   onEditIncome: (income: IncomeItem) => void;
 }
 
 export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
-  const { state, markIncomeReceived, deleteIncome } = useFinance();
+  const {
+    state,
+    incomeCategories,
+    markIncomeReceived,
+    deleteIncome,
+    addIncomeCategory,
+    deleteIncomeCategory,
+    exportIncomeReportCSV,
+  } = useFinance();
   const { currency } = state.settings;
 
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [monthFilter, setMonthFilter] = useState<string>("all");
+  const [manageCatsOpen, setManageCatsOpen] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState("");
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const inc of state.incomes) {
+      if (inc.receivedDate) set.add(getMonthKey(inc.receivedDate));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [state.incomes]);
+
+  // Month-filtered incomes (used for the Category Report breakdown)
+  const monthFilteredIncomes = useMemo(() => {
+    if (monthFilter === "all") return state.incomes;
+    return state.incomes.filter((i) => getMonthKey(i.receivedDate) === monthFilter);
+  }, [state.incomes, monthFilter]);
+
+  // Category + Month filtered incomes (used for KPIs, CSV export, and list)
+  const filteredIncomes = useMemo(() => {
+    return monthFilteredIncomes
+      .filter((i) => (categoryFilter === "all" ? true : i.category === categoryFilter))
+      .sort((a, b) => b.receivedDate.localeCompare(a.receivedDate));
+  }, [monthFilteredIncomes, categoryFilter]);
+
+  // Per-Category Income Report
+  const categoryReport = useMemo(() => {
+    const map = new Map<
+      string,
+      { category: string; count: number; received: number; expected: number; total: number }
+    >();
+    let grandTotal = 0;
+
+    for (const inc of monthFilteredIncomes) {
+      const cur = map.get(inc.category) ?? {
+        category: inc.category,
+        count: 0,
+        received: 0,
+        expected: 0,
+        total: 0,
+      };
+      cur.count += 1;
+      if (inc.status === "received") cur.received += inc.amount;
+      else cur.expected += inc.amount;
+      cur.total += inc.amount;
+      grandTotal += inc.amount;
+      map.set(inc.category, cur);
+    }
+
+    const rows = Array.from(map.values())
+      .map((row) => ({
+        ...row,
+        pct: grandTotal > 0 ? Math.round((row.total / grandTotal) * 100) : 0,
+      }))
+      .sort((a, b) => b.total - a.total);
+
+    return { rows, grandTotal };
+  }, [monthFilteredIncomes]);
+
   const stats = useMemo(() => {
-    const received = state.incomes
+    const received = filteredIncomes
       .filter((i) => i.status === "received")
       .reduce((s, i) => s + i.amount, 0);
-    const expected = state.incomes
+    const expected = filteredIncomes
       .filter((i) => i.status === "expected")
       .reduce((s, i) => s + i.amount, 0);
-    const estMonthly = state.incomes.reduce(
+    const estMonthly = filteredIncomes.reduce(
       (s, i) => s + monthlyEquivalent(i.amount, i.frequency),
       0
     );
+    return { received, expected, estMonthly };
+  }, [filteredIncomes]);
 
-    const byCat = new Map<string, number>();
-    for (const inc of state.incomes) {
-      byCat.set(inc.category, (byCat.get(inc.category) ?? 0) + inc.amount);
+  const handleAddCustomCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryInput.trim()) return;
+    if (addIncomeCategory(newCategoryInput)) {
+      setNewCategoryInput("");
     }
-    const total = Array.from(byCat.values()).reduce((s, v) => s + v, 0);
-    const mix = Array.from(byCat.entries())
-      .map(([category, amount]) => ({
-        category,
-        amount,
-        pct: total > 0 ? Math.round((amount / total) * 100) : 0,
-      }))
-      .sort((a, b) => b.amount - a.amount);
-
-    return { received, expected, estMonthly, mix };
-  }, [state.incomes]);
+  };
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Income Streams</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Income Streams & Category Report</h2>
           <p className="text-sm text-muted-foreground">
-            Track salaries, freelance retainers, dividends, and incoming deposits.
+            Select categories without typing, compare earnings per category, and export reports.
           </p>
         </div>
-        <Button size="sm" onClick={onAddIncome}>
-          <Plus className="size-4" />
-          Add Income
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setManageCatsOpen(true)}>
+            <Tag className="size-4" />
+            Categories ({incomeCategories.length})
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              exportIncomeReportCSV(
+                filteredIncomes,
+                categoryFilter === "all" ? monthFilter : categoryFilter.toLowerCase().replace(/\s+/g, "-")
+              )
+            }
+          >
+            <Download className="size-4" />
+            Export Report
+          </Button>
+          <Button size="sm" onClick={onAddIncome}>
+            <Plus className="size-4" />
+            Add Income
+          </Button>
+        </div>
       </div>
 
+      {/* Category Filter Pills + Month Filter */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant={categoryFilter === "all" ? "default" : "outline"}
+            onClick={() => setCategoryFilter("all")}
+          >
+            All Categories ({monthFilteredIncomes.length})
+          </Button>
+          {categoryReport.rows.map((row) => (
+            <Button
+              key={row.category}
+              type="button"
+              size="xs"
+              variant={categoryFilter === row.category ? "default" : "outline"}
+              onClick={() =>
+                setCategoryFilter((cur) => (cur === row.category ? "all" : row.category))
+              }
+            >
+              {row.category} ({row.count})
+            </Button>
+          ))}
+        </div>
+
+        <Select value={monthFilter} onValueChange={(v) => v && setMonthFilter(v)}>
+          <SelectTrigger className="w-full sm:w-[155px] h-9">
+            <SelectValue placeholder="All Time" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Time</SelectItem>
+            {availableMonths.map((m) => (
+              <SelectItem key={m} value={m}>
+                {formatMonthLabel(m)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-              Received Incomes
+              Received {categoryFilter !== "all" ? `(${categoryFilter})` : ""}
             </CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
               {formatCurrency(stats.received, currency)}
@@ -123,64 +281,208 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
         </Card>
       </div>
 
-      {/* Income Mix Visual Composition Bar */}
-      {stats.mix.length > 0 && (
+      {/* Income Report by Category (Bar Chart + Breakdown Table/Cards) */}
+      {categoryReport.rows.length > 0 && (
         <Card className="card-interactive">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Income Source Composition</CardTitle>
-            <CardDescription className="text-xs">
-              Share of total tracked income across categories
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted gap-0.5">
-              {stats.mix.map((seg, idx) => (
-                <div
-                  key={seg.category}
-                  className="h-full transition-all duration-500 first:rounded-l-full last:rounded-r-full"
-                  style={{
-                    width: `${Math.max(seg.pct, 3)}%`,
-                    backgroundColor: MIX_COLORS[idx % MIX_COLORS.length],
-                  }}
-                  title={`${seg.category}: ${seg.pct}%`}
-                />
-              ))}
+          <CardHeader className="pb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <BarChart3 className="size-4 text-primary" />
+                Income Report by Category
+              </CardTitle>
+              <CardDescription>
+                Tap any category row to filter entries below · Total:{" "}
+                <strong className="text-foreground tabular-nums">
+                  {formatCurrency(categoryReport.grandTotal, currency)}
+                </strong>
+              </CardDescription>
             </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-              {stats.mix.map((seg, idx) => (
-                <div key={seg.category} className="flex items-center gap-2">
-                  <span
-                    className="size-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: MIX_COLORS[idx % MIX_COLORS.length] }}
-                  />
-                  <span className="font-medium">{seg.category}</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {formatCurrency(seg.amount, currency)} ({seg.pct}%)
-                  </span>
-                </div>
-              ))}
+            {categoryFilter !== "all" && (
+              <Button variant="ghost" size="xs" onClick={() => setCategoryFilter("all")}>
+                Clear filter ({categoryFilter})
+                <X className="size-3" />
+              </Button>
+            )}
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            {/* Bar Chart by Category */}
+            <ChartContainer
+              config={categoryBarConfig}
+              className="h-[210px] sm:h-[230px] w-full aspect-auto"
+            >
+              <BarChart
+                data={categoryReport.rows}
+                margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  width={56}
+                  tickFormatter={(v) => formatCompactCurrency(Number(v), currency)}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      formatter={(value) => (
+                        <div className="flex items-center justify-between gap-4 w-full">
+                          <span className="text-muted-foreground">Category Total</span>
+                          <span className="font-mono font-semibold tabular-nums">
+                            {formatCurrency(Number(value), currency)}
+                          </span>
+                        </div>
+                      )}
+                    />
+                  }
+                />
+                <Bar dataKey="total" radius={[6, 6, 0, 0]} maxBarSize={42}>
+                  {categoryReport.rows.map((row, idx) => (
+                    <Cell
+                      key={row.category}
+                      fill={MIX_COLORS[idx % MIX_COLORS.length]}
+                      opacity={categoryFilter === "all" || categoryFilter === row.category ? 1 : 0.35}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ChartContainer>
+
+            {/* Per-Category Summary Breakdown (Mobile Cards + Desktop Table) */}
+            <div className="space-y-2.5 md:hidden">
+              {categoryReport.rows.map((row, idx) => {
+                const color = MIX_COLORS[idx % MIX_COLORS.length];
+                const active = categoryFilter === row.category;
+                return (
+                  <button
+                    key={row.category}
+                    type="button"
+                    onClick={() =>
+                      setCategoryFilter((cur) => (cur === row.category ? "all" : row.category))
+                    }
+                    className={`w-full text-left rounded-xl border p-3 space-y-2 transition-colors ${
+                      active ? "border-primary bg-primary/5" : "bg-card hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                        <span className="font-semibold text-sm truncate">{row.category}</span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {row.count}
+                        </Badge>
+                      </div>
+                      <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {formatCurrency(row.total, currency)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${Math.max(row.pct, 2)}%`, backgroundColor: color }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+                      <span>Received: {formatCurrency(row.received, currency)}</span>
+                      <span>Expected: {formatCurrency(row.expected, currency)}</span>
+                      <span className="font-semibold text-foreground">{row.pct}%</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Entries</TableHead>
+                    <TableHead className="text-right">Received</TableHead>
+                    <TableHead className="text-right">Expected</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="w-40">Share</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {categoryReport.rows.map((row, idx) => {
+                    const color = MIX_COLORS[idx % MIX_COLORS.length];
+                    const active = categoryFilter === row.category;
+                    return (
+                      <TableRow
+                        key={row.category}
+                        onClick={() =>
+                          setCategoryFilter((cur) => (cur === row.category ? "all" : row.category))
+                        }
+                        className={`cursor-pointer ${active ? "bg-primary/5" : ""}`}
+                      >
+                        <TableCell className="font-medium">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className="size-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: color }}
+                            />
+                            {row.category}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground">
+                          {row.count}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">
+                          {formatCurrency(row.received, currency)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground">
+                          {formatCurrency(row.expected, currency)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums font-bold">
+                          {formatCurrency(row.total, currency)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(row.pct, 3)}%`, backgroundColor: color }}
+                              />
+                            </div>
+                            <span className="w-9 text-right text-xs font-semibold tabular-nums">
+                              {row.pct}%
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             </div>
           </CardContent>
         </Card>
       )}
 
+      {/* Detailed Income Entries */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">All Income Sources ({state.incomes.length})</CardTitle>
+          <CardTitle className="text-base">
+            {categoryFilter === "all"
+              ? `All Income Entries (${filteredIncomes.length})`
+              : `${categoryFilter} Entries (${filteredIncomes.length})`}
+          </CardTitle>
           <CardDescription>
             Mark expected income as received to automatically log it into your In/Out cash flow ledger.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {state.incomes.length === 0 ? (
+          {filteredIncomes.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
-              No incomes added yet. Click &ldquo;Add Income&rdquo; to record your first stream.
+              No incomes match this filter. Click &ldquo;Add Income&rdquo; to record one.
             </div>
           ) : (
             <>
               {/* Mobile Cards (< md) */}
               <div className="space-y-3 md:hidden">
-                {state.incomes.map((inc) => (
+                {filteredIncomes.map((inc) => (
                   <div
                     key={inc.id}
                     className="rounded-xl border border-l-[3px] border-l-emerald-500 bg-card p-3.5 space-y-3"
@@ -261,7 +563,7 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {state.incomes.map((inc) => (
+                    {filteredIncomes.map((inc) => (
                       <TableRow key={inc.id}>
                         <TableCell>
                           <div className="font-medium">{inc.name}</div>
@@ -333,6 +635,58 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
           )}
         </CardContent>
       </Card>
+
+      {/* Manage Income Categories Modal */}
+      <ResponsiveModal
+        open={manageCatsOpen}
+        onOpenChange={setManageCatsOpen}
+        title="Manage Income Categories"
+        description="Add your own income sources (e.g. Main Job, Online Shop, Rental Unit) so you can select them without typing."
+        className="sm:max-w-md"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleAddCustomCategory} className="flex gap-2">
+            <Input
+              className="h-10 sm:h-9"
+              placeholder="New income category name..."
+              value={newCategoryInput}
+              onChange={(e) => setNewCategoryInput(e.target.value)}
+            />
+            <Button type="submit" className="h-10 sm:h-9 shrink-0">
+              <Plus className="size-4" />
+              Add
+            </Button>
+          </form>
+
+          <div className="flex flex-wrap gap-2 max-h-60 overflow-y-auto py-1">
+            {incomeCategories.map((cat) => (
+              <Badge
+                key={cat}
+                variant="secondary"
+                className="gap-1.5 py-1.5 pl-3 pr-1.5 text-xs font-medium"
+              >
+                <span>{cat}</span>
+                {incomeCategories.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => deleteIncomeCategory(cat)}
+                    className="rounded-full p-0.5 hover:bg-destructive/15 hover:text-destructive transition-colors"
+                    aria-label={`Remove ${cat}`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </Badge>
+            ))}
+          </div>
+
+          <div className="flex justify-end pt-2 border-t">
+            <Button type="button" variant="outline" onClick={() => setManageCatsOpen(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </ResponsiveModal>
     </div>
   );
 }
