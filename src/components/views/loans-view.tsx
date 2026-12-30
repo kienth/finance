@@ -222,10 +222,9 @@ export function LoansView({ onAddLoan, onPayLoan, onEditLoan }: LoansViewProps) 
                       <div className="flex items-center gap-2 flex-wrap">
                         <Landmark className="size-4 text-primary shrink-0" />
                         <CardTitle className="text-base truncate">{loan.name}</CardTitle>
-                        <Badge variant="outline">{loan.type}</Badge>
                       </div>
                       <CardDescription>
-                        {loan.lender} · {loan.paymentsMade} payments logged
+                        {loan.paymentsMade} {loan.paymentsMade === 1 ? "payment" : "payments"} logged
                       </CardDescription>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">

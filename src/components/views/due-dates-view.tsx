@@ -124,8 +124,12 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{alert.subtitle}</span>
-                  <span>·</span>
+                  {alert.subtitle && (
+                    <>
+                      <span>{alert.subtitle}</span>
+                      <span>·</span>
+                    </>
+                  )}
                   <span>Due {formatShortDate(alert.dueDate)}</span>
                   <UrgencyBadge urgency={alert.urgency} daysUntilDue={alert.daysUntilDue} />
                 </div>

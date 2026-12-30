@@ -958,7 +958,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           date: payDate,
           account: "Bank",
           relatedId: target.id,
-          notes: note || `${target.lender} — Remaining: ${formatCurrency(nextBalance, prev.settings.currency)}`,
+          notes: note || `Remaining: ${formatCurrency(nextBalance, prev.settings.currency)}`,
           createdAt,
         };
 

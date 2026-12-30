@@ -240,7 +240,7 @@ export function PayLoanDialog({ loan, onClose }: PayLoanDialogProps) {
       title="Log Loan Payment"
       description={
         loan
-          ? `Apply a payment toward ${loan.name} (${loan.lender}). Extra payments reduce your remaining principal faster.`
+          ? `Apply a payment toward ${loan.name}. Extra payments reduce your remaining principal faster.`
           : undefined
       }
       className="sm:max-w-md"
@@ -364,7 +364,6 @@ export function EditBillDialog({ bill, onClose }: { bill: BillItem | null; onClo
 function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }) {
   const { updateLoan } = useFinance();
   const [name, setName] = useState(loan.name);
-  const [lender, setLender] = useState(loan.lender);
   const [remainingBalance, setRemainingBalance] = useState(String(loan.remainingBalance));
   const [monthlyPayment, setMonthlyPayment] = useState(String(loan.monthlyPayment));
   const [nextDueDate, setNextDueDate] = useState(loan.nextDueDate);
@@ -376,7 +375,6 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
     if (!name.trim() || Number.isNaN(rem) || rem < 0 || !mon || mon <= 0) return;
     updateLoan(loan.id, {
       name: name.trim(),
-      lender: lender.trim() || "Lender",
       remainingBalance: rem,
       monthlyPayment: mon,
       nextDueDate,
@@ -387,15 +385,9 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Loan Name</Label>
-          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} required />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Lender</Label>
-          <Input className="h-10 sm:h-9" value={lender} onChange={(e) => setLender(e.target.value)} />
-        </div>
+      <div className="space-y-1.5">
+        <Label>Loan Name</Label>
+        <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">

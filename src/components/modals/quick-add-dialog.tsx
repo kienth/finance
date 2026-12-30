@@ -21,7 +21,6 @@ import { todayISO, addMonthsISO } from "@/lib/format";
 import type {
   ExpenseCategory,
   Frequency,
-  LoanType,
   PaymentAccount,
 } from "@/types/finance";
 
@@ -37,16 +36,6 @@ const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "Travel",
   "Family & Gifts",
   "Bills & Utilities",
-  "Other",
-];
-
-const LOAN_TYPES: LoanType[] = [
-  "Mortgage",
-  "Auto Loan",
-  "Personal Loan",
-  "Student Loan",
-  "Credit Line",
-  "Business Loan",
   "Other",
 ];
 
@@ -125,8 +114,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
 
   // Loan form state
   const [loanName, setLoanName] = useState("");
-  const [loanLender, setLoanLender] = useState("");
-  const [loanType, setLoanType] = useState<LoanType>("Personal Loan");
   const [loanPrincipal, setLoanPrincipal] = useState("");
   const [loanRemaining, setLoanRemaining] = useState("");
   const [loanMonthly, setLoanMonthly] = useState("");
@@ -217,8 +204,8 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     if (!loanName.trim() || !principal || principal <= 0 || !monthly || monthly <= 0) return;
     addLoan({
       name: loanName.trim(),
-      lender: loanLender.trim() || "Lender",
-      type: loanType,
+      lender: "",
+      type: "Other",
       principalAmount: principal,
       remainingBalance: Math.max(0, remaining),
       interestRate: 0,
@@ -230,7 +217,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
       notes: loanNotes.trim() || undefined,
     });
     setLoanName("");
-    setLoanLender("");
     setLoanPrincipal("");
     setLoanRemaining("");
     setLoanMonthly("");
@@ -709,28 +695,16 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* LOAN */}
         <TabsContent value="loan" className="pt-3 animate-view-enter">
           <form onSubmit={handleLoanSubmit} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="loan-name">Loan Name *</Label>
-                <Input
-                  id="loan-name"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Auto Loan, Home Mortgage"
-                  value={loanName}
-                  onChange={(e) => setLoanName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="loan-lender">Lender / Bank</Label>
-                <Input
-                  id="loan-lender"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Chase, BPI, SoFi"
-                  value={loanLender}
-                  onChange={(e) => setLoanLender(e.target.value)}
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="loan-name">Loan Name *</Label>
+              <Input
+                id="loan-name"
+                className="h-10 sm:h-9"
+                placeholder="e.g. Car Loan, Housing Loan, Personal Loan"
+                value={loanName}
+                onChange={(e) => setLoanName(e.target.value)}
+                required
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -765,9 +739,9 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="loan-monthly">Monthly Payment *</Label>
+                <Label htmlFor="loan-monthly">Monthly Payment (₱) *</Label>
                 <Input
                   id="loan-monthly"
                   className="h-10 sm:h-9 tabular-nums"
@@ -782,21 +756,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Loan Type</Label>
-                <Select value={loanType} onValueChange={(v) => v && setLoanType(v as LoanType)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LOAN_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5 col-span-2 sm:col-span-1">
                 <Label htmlFor="loan-due">Next Due Date *</Label>
                 <Input
                   id="loan-due"
