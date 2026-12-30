@@ -8,7 +8,6 @@ import {
   CreditCard,
   Landmark,
   Pencil,
-  Percent,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -64,15 +63,11 @@ export function LoansView({ onAddLoan, onPayLoan, onEditLoan }: LoansViewProps) 
     const totalPaidOff = Math.max(0, totalPrincipal - totalRemaining);
     const overallPct = totalPrincipal > 0 ? Math.round((totalPaidOff / totalPrincipal) * 100) : 0;
     const monthlyCommitment = active.reduce((s, l) => s + l.monthlyPayment, 0);
-    const weightedApr =
-      totalRemaining > 0
-        ? active.reduce((s, l) => s + l.interestRate * l.remainingBalance, 0) / totalRemaining
-        : 0;
     return {
       totalRemaining,
+      totalPaidOff,
       overallPct,
       monthlyCommitment,
-      weightedApr,
       activeCount: active.length,
     };
   }, [state.loans]);
@@ -93,7 +88,7 @@ export function LoansView({ onAddLoan, onPayLoan, onEditLoan }: LoansViewProps) 
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Loans & Debt Tracker</h2>
           <p className="text-sm text-muted-foreground">
-            Monitor balances, interest rates, payoff progress, and upcoming installments.
+            Monitor balances, payoff progress, and upcoming monthly installments.
           </p>
         </div>
         <Button size="sm" onClick={onAddLoan}>
@@ -130,11 +125,11 @@ export function LoansView({ onAddLoan, onPayLoan, onEditLoan }: LoansViewProps) 
         <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1">
-              <Percent className="size-3.5" />
-              Weighted APR
+              <CheckCircle2 className="size-3.5 text-emerald-600" />
+              Total Paid Off
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums">
-              {stats.weightedApr.toFixed(2)}%
+              {formatCurrency(stats.totalPaidOff, currency)}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -230,7 +225,7 @@ export function LoansView({ onAddLoan, onPayLoan, onEditLoan }: LoansViewProps) 
                         <Badge variant="outline">{loan.type}</Badge>
                       </div>
                       <CardDescription>
-                        {loan.lender} · {loan.interestRate}% APR · {loan.paymentsMade} payments logged
+                        {loan.lender} · {loan.paymentsMade} payments logged
                       </CardDescription>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">

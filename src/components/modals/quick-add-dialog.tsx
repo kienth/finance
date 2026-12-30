@@ -129,7 +129,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const [loanType, setLoanType] = useState<LoanType>("Personal Loan");
   const [loanPrincipal, setLoanPrincipal] = useState("");
   const [loanRemaining, setLoanRemaining] = useState("");
-  const [loanRate, setLoanRate] = useState("5.5");
   const [loanMonthly, setLoanMonthly] = useState("");
   const [loanDueDate, setLoanDueDate] = useState(addMonthsISO(todayISO(), 1));
   const [loanStartDate, setLoanStartDate] = useState(todayISO());
@@ -222,7 +221,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
       type: loanType,
       principalAmount: principal,
       remainingBalance: Math.max(0, remaining),
-      interestRate: Number(loanRate) || 0,
+      interestRate: 0,
       monthlyPayment: monthly,
       nextDueDate: loanDueDate,
       startDate: loanStartDate,
@@ -734,9 +733,9 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="loan-principal">Original Principal *</Label>
+                <Label htmlFor="loan-principal">Original Principal (₱) *</Label>
                 <Input
                   id="loan-principal"
                   className="h-10 sm:h-9 tabular-nums"
@@ -751,7 +750,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="loan-remaining">Remaining Balance</Label>
+                <Label htmlFor="loan-remaining">Remaining Balance (₱)</Label>
                 <Input
                   id="loan-remaining"
                   className="h-10 sm:h-9 tabular-nums"
@@ -762,20 +761,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                   placeholder="Same as principal"
                   value={loanRemaining}
                   onChange={(e) => setLoanRemaining(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                <Label htmlFor="loan-rate">APR (%)</Label>
-                <Input
-                  id="loan-rate"
-                  className="h-10 sm:h-9 tabular-nums"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  placeholder="5.5"
-                  value={loanRate}
-                  onChange={(e) => setLoanRate(e.target.value)}
                 />
               </div>
             </div>

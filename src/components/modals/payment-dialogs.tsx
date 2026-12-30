@@ -367,7 +367,6 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
   const [lender, setLender] = useState(loan.lender);
   const [remainingBalance, setRemainingBalance] = useState(String(loan.remainingBalance));
   const [monthlyPayment, setMonthlyPayment] = useState(String(loan.monthlyPayment));
-  const [interestRate, setInterestRate] = useState(String(loan.interestRate));
   const [nextDueDate, setNextDueDate] = useState(loan.nextDueDate);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -380,7 +379,6 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
       lender: lender.trim() || "Lender",
       remainingBalance: rem,
       monthlyPayment: mon,
-      interestRate: Number(interestRate) || 0,
       nextDueDate,
       status: rem <= 0 ? "paid_off" : "active",
     });
@@ -401,7 +399,7 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Remaining Balance</Label>
+          <Label>Remaining Balance (₱)</Label>
           <Input
             className="h-10 sm:h-9 tabular-nums"
             type="number"
@@ -414,7 +412,7 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
           />
         </div>
         <div className="space-y-1.5">
-          <Label>Monthly Payment</Label>
+          <Label>Monthly Payment (₱)</Label>
           <Input
             className="h-10 sm:h-9 tabular-nums"
             type="number"
@@ -427,29 +425,15 @@ function EditLoanForm({ loan, onClose }: { loan: LoanItem; onClose: () => void }
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label>APR (%)</Label>
-          <Input
-            className="h-10 sm:h-9 tabular-nums"
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min="0"
-            value={interestRate}
-            onChange={(e) => setInterestRate(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Next Due Date</Label>
-          <Input
-            className="h-10 sm:h-9"
-            type="date"
-            value={nextDueDate}
-            onChange={(e) => setNextDueDate(e.target.value)}
-            required
-          />
-        </div>
+      <div className="space-y-1.5">
+        <Label>Next Due Date</Label>
+        <Input
+          className="h-10 sm:h-9"
+          type="date"
+          value={nextDueDate}
+          onChange={(e) => setNextDueDate(e.target.value)}
+          required
+        />
       </div>
       <div className="flex flex-col-reverse gap-2 pt-3 border-t sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
@@ -469,7 +453,7 @@ export function EditLoanDialog({ loan, onClose }: { loan: LoanItem | null; onClo
       open={Boolean(loan)}
       onOpenChange={(open) => !open && onClose()}
       title="Edit Loan Details"
-      description="Adjust remaining balance, APR, monthly installment, or due date."
+      description="Adjust remaining balance, monthly installment, or due date."
       className="sm:max-w-md"
     >
       {loan && <EditLoanForm key={loan.id} loan={loan} onClose={onClose} />}
