@@ -251,12 +251,15 @@ function writeSheetRecords(sheetName, columns, records) {
  */
 function ensureCategoriesTab_(ss) {
   let sheet = ss.getSheetByName(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+  let isBrandNew = false;
   if (!sheet) {
     sheet = ss.insertSheet(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+    isBrandNew = true;
   }
 
   const headers = FINFLOW_CONFIG.SCHEMAS.Categories;
   if (sheet.getLastRow() === 0) {
+    isBrandNew = true;
     const range = sheet.getRange(1, 1, 1, headers.length);
     range.setValues([headers]);
     range
@@ -270,7 +273,7 @@ function ensureCategoriesTab_(ss) {
     sheet.setColumnWidth(2, 220);
   }
 
-  if (sheet.getLastRow() <= 1) {
+  if (isBrandNew && sheet.getLastRow() <= 1) {
     const seedRows = [];
     FINFLOW_CONFIG.DEFAULT_INCOME_CATEGORIES.forEach(function (name) {
       seedRows.push(["income", name]);

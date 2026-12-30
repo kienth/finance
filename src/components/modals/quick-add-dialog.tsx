@@ -135,10 +135,17 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const [loanStartDate, setLoanStartDate] = useState(todayISO());
   const [loanNotes, setLoanNotes] = useState("");
 
+  const activeIncCategory = incomeCategories.includes(incCategory)
+    ? incCategory
+    : (incomeCategories[0] ?? "Other");
+  const activeBillCategory = billCategories.includes(billCategory)
+    ? billCategory
+    : (billCategories[0] ?? "Other");
+
   const handleIncomeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(incAmount);
-    const chosenCategory = incCategory || incomeCategories[0] || "Other";
+    const chosenCategory = activeIncCategory;
     if (!amount || amount <= 0) return;
     addIncome({
       name: incName.trim() || chosenCategory,
@@ -182,7 +189,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const handleBillSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(billAmount);
-    const chosenCategory = billCategory || billCategories[0] || "Other";
+    const chosenCategory = activeBillCategory;
     if (!amount || amount <= 0) return;
     addBill({
       name: billName.trim() || chosenCategory,
@@ -287,7 +294,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                     New Category
                   </button>
                 </div>
-                <Select value={incCategory} onValueChange={(v) => v && setIncCategory(v)}>
+                <Select value={activeIncCategory} onValueChange={(v) => v && setIncCategory(v)}>
                   <SelectTrigger className="w-full h-10 sm:h-9">
                     <SelectValue placeholder="Select income category" />
                   </SelectTrigger>
@@ -344,7 +351,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 <Input
                   id="inc-name"
                   className="h-10 sm:h-9"
-                  placeholder={`Defaults to "${incCategory}"`}
+                  placeholder={`Defaults to "${activeIncCategory}"`}
                   value={incName}
                   onChange={(e) => setIncName(e.target.value)}
                 />
@@ -550,7 +557,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                     New Category
                   </button>
                 </div>
-                <Select value={billCategory} onValueChange={(v) => v && setBillCategory(v)}>
+                <Select value={activeBillCategory} onValueChange={(v) => v && setBillCategory(v)}>
                   <SelectTrigger className="w-full h-10 sm:h-9">
                     <SelectValue placeholder="Select bill category" />
                   </SelectTrigger>
@@ -612,7 +619,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 <Input
                   id="bill-name"
                   className="h-10 sm:h-9"
-                  placeholder={`Defaults to "${billCategory}"`}
+                  placeholder={`Defaults to "${activeBillCategory}"`}
                   value={billName}
                   onChange={(e) => setBillName(e.target.value)}
                 />

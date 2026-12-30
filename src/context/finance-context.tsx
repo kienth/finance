@@ -168,6 +168,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const skipNextAutoSyncRef = useRef(false);
   const isPushingRef = useRef(false);
   const isPullingRef = useRef(false);
+  const catSyncTimerRef = useRef<number | null>(null);
   const lastPullMsRef = useRef(0);
   const lastRemoteVersionRef = useRef<string | null>(null);
 
@@ -182,33 +183,23 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const incomeCategories = useMemo(() => {
-    const base =
-      state.settings.incomeCategories && state.settings.incomeCategories.length > 0
-        ? state.settings.incomeCategories
-        : DEFAULT_INCOME_CATEGORIES;
-    const set = new Set<string>(base);
-    for (const inc of state.incomes) {
-      if (inc.category?.trim()) set.add(inc.category.trim());
-    }
-    return Array.from(set);
-  }, [state.settings.incomeCategories, state.incomes]);
+    return state.settings.incomeCategories && state.settings.incomeCategories.length > 0
+      ? state.settings.incomeCategories
+      : DEFAULT_INCOME_CATEGORIES;
+  }, [state.settings.incomeCategories]);
 
   const billCategories = useMemo(() => {
-    const base =
-      state.settings.billCategories && state.settings.billCategories.length > 0
-        ? state.settings.billCategories
-        : DEFAULT_BILL_CATEGORIES;
-    const set = new Set<string>(base);
-    for (const bill of state.bills) {
-      if (bill.category?.trim()) set.add(bill.category.trim());
-    }
-    return Array.from(set);
-  }, [state.settings.billCategories, state.bills]);
+    return state.settings.billCategories && state.settings.billCategories.length > 0
+      ? state.settings.billCategories
+      : DEFAULT_BILL_CATEGORIES;
+  }, [state.settings.billCategories]);
 
   const syncFromSheets = useCallback(async (silent = false): Promise<boolean> => {
     const current = readClientSnapshot();
     const url = current.settings.appsScriptUrl.trim();
-    if (!url || isPushingRef.current || isPullingRef.current) return false;
+    if (!url || isPushingRef.current || isPullingRef.current || catSyncTimerRef.current !== null) {
+      return false;
+    }
 
     isPullingRef.current = true;
     lastPullMsRef.current = Date.now();
@@ -282,7 +273,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const checkVersionAndSync = useCallback(async () => {
     const current = readClientSnapshot();
     const url = current.settings.appsScriptUrl.trim();
-    if (!url || isPushingRef.current || isPullingRef.current) return;
+    if (!url || isPushingRef.current || isPullingRef.current || catSyncTimerRef.current !== null) {
+      return;
+    }
 
     lastPullMsRef.current = Date.now();
     const ver = await fetchAppsScriptVersion(url, current.settings.appsScriptToken);
@@ -359,37 +352,61 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [state.settings.appsScriptUrl, state.settings.appsScriptToken, state.settings.autoSync]);
 
-  // Helper to immediately persist Categories tab changes directly to Google Sheets
-  const persistCategoriesToSheet = useCallback(
-    async (nextIncomeCats: string[], nextBillCats: string[]) => {
-      const current = readClientSnapshot();
-      const url = current.settings.appsScriptUrl.trim();
+  // Debounced, lock-guarded helper to persist Categories tab changes directly to Google Sheets.
+  // Coalesces rapid add/remove clicks into one atomic POST and blocks polling pulls while in flight.
+  const scheduleCategoriesSheetSync = useCallback(() => {
+    const current = readClientSnapshot();
+    if (!current.settings.appsScriptUrl.trim()) return;
+
+    if (catSyncTimerRef.current !== null) {
+      window.clearTimeout(catSyncTimerRef.current);
+    }
+
+    setSyncStatus("syncing");
+    catSyncTimerRef.current = window.setTimeout(async () => {
+      catSyncTimerRef.current = null;
+      const latest = readClientSnapshot();
+      const url = latest.settings.appsScriptUrl.trim();
       if (!url) return;
+
+      isPushingRef.current = true;
       setSyncStatus("syncing");
-      const res = await saveCategoriesToAppsScript(
-        url,
-        current.settings.appsScriptToken,
-        nextIncomeCats,
-        nextBillCats
-      );
-      if (res.ok) {
-        if (res.version) lastRemoteVersionRef.current = res.version;
-        setSyncStatus("synced");
-        writeClientState((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
-            spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
-          },
-        }));
-      } else {
-        setSyncStatus("error");
-        toast.error(`Saved locally, but failed to update Sheet Categories: ${res.message}`);
+      try {
+        const incCats =
+          latest.settings.incomeCategories && latest.settings.incomeCategories.length > 0
+            ? latest.settings.incomeCategories
+            : [...DEFAULT_INCOME_CATEGORIES];
+        const bCats =
+          latest.settings.billCategories && latest.settings.billCategories.length > 0
+            ? latest.settings.billCategories
+            : [...DEFAULT_BILL_CATEGORIES];
+
+        const res = await saveCategoriesToAppsScript(
+          url,
+          latest.settings.appsScriptToken,
+          incCats,
+          bCats
+        );
+        if (res.ok) {
+          if (res.version) lastRemoteVersionRef.current = res.version;
+          setSyncStatus("synced");
+          writeClientState((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
+              spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
+            },
+          }));
+        } else {
+          setSyncStatus("error");
+          toast.error(`Saved locally, but failed to update Sheet Categories: ${res.message}`);
+        }
+      } finally {
+        isPushingRef.current = false;
       }
-    },
-    []
-  );
+    }, 600);
+  }, []);
 
   // Debounced background Auto-Push to Google Sheets when local data changes
   useEffect(() => {
@@ -572,68 +589,54 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const cleaned = rawName.trim();
       if (!cleaned) return false;
       let added = false;
-      let nextIncomeCats: string[] = [];
-      let currentBillCats: string[] = [];
       writeClientState((prev) => {
         const existing =
           prev.settings.incomeCategories && prev.settings.incomeCategories.length > 0
             ? prev.settings.incomeCategories
             : [...DEFAULT_INCOME_CATEGORIES];
-        currentBillCats =
-          prev.settings.billCategories && prev.settings.billCategories.length > 0
-            ? prev.settings.billCategories
-            : [...DEFAULT_BILL_CATEGORIES];
         if (existing.some((c) => c.toLowerCase() === cleaned.toLowerCase())) {
           return prev;
         }
         added = true;
-        nextIncomeCats = [...existing, cleaned];
         return {
           ...prev,
           settings: {
             ...prev.settings,
-            incomeCategories: nextIncomeCats,
+            incomeCategories: [...existing, cleaned],
           },
         };
       });
       if (added) {
         toast.success(`Income category "${cleaned}" saved`);
-        void persistCategoriesToSheet(nextIncomeCats, currentBillCats);
+        scheduleCategoriesSheetSync();
       } else {
         toast.info(`Category "${cleaned}" already exists`);
       }
       return added;
     },
-    [persistCategoriesToSheet]
+    [scheduleCategoriesSheetSync]
   );
 
   const deleteIncomeCategory = useCallback(
     (category: string) => {
-      let nextIncomeCats: string[] = [];
-      let currentBillCats: string[] = [];
       writeClientState((prev) => {
         const existing =
           prev.settings.incomeCategories && prev.settings.incomeCategories.length > 0
             ? prev.settings.incomeCategories
             : [...DEFAULT_INCOME_CATEGORIES];
-        currentBillCats =
-          prev.settings.billCategories && prev.settings.billCategories.length > 0
-            ? prev.settings.billCategories
-            : [...DEFAULT_BILL_CATEGORIES];
         const filtered = existing.filter((c) => c !== category);
-        nextIncomeCats = filtered.length > 0 ? filtered : ["Other"];
         return {
           ...prev,
           settings: {
             ...prev.settings,
-            incomeCategories: nextIncomeCats,
+            incomeCategories: filtered.length > 0 ? filtered : ["Other"],
           },
         };
       });
       toast.success(`Removed category "${category}"`);
-      void persistCategoriesToSheet(nextIncomeCats, currentBillCats);
+      scheduleCategoriesSheetSync();
     },
-    [persistCategoriesToSheet]
+    [scheduleCategoriesSheetSync]
   );
 
   const exportIncomeReportCSV = useCallback((incomesToExport: IncomeItem[], label = "all") => {
@@ -781,13 +784,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const cleaned = rawName.trim();
       if (!cleaned) return false;
       let added = false;
-      let currentIncomeCats: string[] = [];
-      let nextBillCats: string[] = [];
       writeClientState((prev) => {
-        currentIncomeCats =
-          prev.settings.incomeCategories && prev.settings.incomeCategories.length > 0
-            ? prev.settings.incomeCategories
-            : [...DEFAULT_INCOME_CATEGORIES];
         const existing =
           prev.settings.billCategories && prev.settings.billCategories.length > 0
             ? prev.settings.billCategories
@@ -796,53 +793,45 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           return prev;
         }
         added = true;
-        nextBillCats = [...existing, cleaned];
         return {
           ...prev,
           settings: {
             ...prev.settings,
-            billCategories: nextBillCats,
+            billCategories: [...existing, cleaned],
           },
         };
       });
       if (added) {
         toast.success(`Bill category "${cleaned}" saved`);
-        void persistCategoriesToSheet(currentIncomeCats, nextBillCats);
+        scheduleCategoriesSheetSync();
       } else {
         toast.info(`Category "${cleaned}" already exists`);
       }
       return added;
     },
-    [persistCategoriesToSheet]
+    [scheduleCategoriesSheetSync]
   );
 
   const deleteBillCategory = useCallback(
     (category: string) => {
-      let currentIncomeCats: string[] = [];
-      let nextBillCats: string[] = [];
       writeClientState((prev) => {
-        currentIncomeCats =
-          prev.settings.incomeCategories && prev.settings.incomeCategories.length > 0
-            ? prev.settings.incomeCategories
-            : [...DEFAULT_INCOME_CATEGORIES];
         const existing =
           prev.settings.billCategories && prev.settings.billCategories.length > 0
             ? prev.settings.billCategories
             : [...DEFAULT_BILL_CATEGORIES];
         const filtered = existing.filter((c) => c !== category);
-        nextBillCats = filtered.length > 0 ? filtered : ["Other"];
         return {
           ...prev,
           settings: {
             ...prev.settings,
-            billCategories: nextBillCats,
+            billCategories: filtered.length > 0 ? filtered : ["Other"],
           },
         };
       });
       toast.success(`Removed bill category "${category}"`);
-      void persistCategoriesToSheet(currentIncomeCats, nextBillCats);
+      scheduleCategoriesSheetSync();
     },
-    [persistCategoriesToSheet]
+    [scheduleCategoriesSheetSync]
   );
 
   const exportBillReportCSV = useCallback((billsToExport: BillItem[], label = "all") => {
