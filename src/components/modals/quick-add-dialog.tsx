@@ -91,14 +91,11 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   const [expNotes, setExpNotes] = useState("");
 
   // Bill form state
-  const [billName, setBillName] = useState("");
-  const [billProvider, setBillProvider] = useState("");
   const [billCategory, setBillCategory] = useState<string>(billCategories[0] ?? "Electricity");
   const [billAmount, setBillAmount] = useState("");
   const [billDueDate, setBillDueDate] = useState(todayISO());
   const [billFreq, setBillFreq] = useState<"once" | "monthly" | "quarterly" | "yearly">("monthly");
   const [billAutoPay, setBillAutoPay] = useState(false);
-  const [billAccount, setBillAccount] = useState<PaymentAccount>("Bank");
   const [billNotes, setBillNotes] = useState("");
   const [showNewBillCatInput, setShowNewBillCatInput] = useState(false);
   const [newBillCatDraft, setNewBillCatDraft] = useState("");
@@ -178,19 +175,17 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     const chosenCategory = activeBillCategory;
     if (!amount || amount <= 0) return;
     addBill({
-      name: billName.trim() || chosenCategory,
-      provider: billProvider.trim() || chosenCategory,
+      name: chosenCategory,
+      provider: "",
       category: chosenCategory,
       amount,
       dueDate: billDueDate,
       frequency: billFreq,
       autoPay: billAutoPay,
       status: "unpaid",
-      account: billAccount,
+      account: "Bank",
       notes: billNotes.trim() || undefined,
     });
-    setBillName("");
-    setBillProvider("");
     setBillAmount("");
     setBillNotes("");
     onOpenChange(false);
@@ -600,29 +595,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="bill-name">Label (Optional — defaults to category)</Label>
-                <Input
-                  id="bill-name"
-                  className="h-10 sm:h-9"
-                  placeholder={`Defaults to "${activeBillCategory}"`}
-                  value={billName}
-                  onChange={(e) => setBillName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bill-provider">Provider / Biller (Optional)</Label>
-                <Input
-                  id="bill-provider"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Meralco, PLDT, BPI"
-                  value={billProvider}
-                  onChange={(e) => setBillProvider(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
                 <Label htmlFor="bill-due">Due Date *</Label>
                 <Input
                   id="bill-due"
@@ -652,21 +624,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                <Label>Account</Label>
-                <Select value={billAccount} onValueChange={(v) => v && setBillAccount(v as PaymentAccount)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNTS.map((a) => (
-                      <SelectItem key={a} value={a}>
-                        {a}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
 
             <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3.5 py-2.5">
@@ -678,11 +635,11 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="bill-notes">Account # / Notes</Label>
+              <Label htmlFor="bill-notes">Notes</Label>
               <Input
                 id="bill-notes"
                 className="h-10 sm:h-9"
-                placeholder="Optional reference number..."
+                placeholder="Optional notes..."
                 value={billNotes}
                 onChange={(e) => setBillNotes(e.target.value)}
               />

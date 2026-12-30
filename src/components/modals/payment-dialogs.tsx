@@ -39,8 +39,8 @@ function PayBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void })
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="rounded-xl border bg-muted/40 p-3.5 text-xs space-y-1.5">
         <div className="flex justify-between">
-          <span className="text-muted-foreground">Biller</span>
-          <span className="font-medium">{bill.provider}</span>
+          <span className="text-muted-foreground">Bill Category</span>
+          <span className="font-medium">{bill.category}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-muted-foreground">Scheduled Amount</span>
@@ -255,8 +255,6 @@ export function PayLoanDialog({ loan, onClose }: PayLoanDialogProps) {
 function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }) {
   const { updateBill, billCategories } = useFinance();
   const [category, setCategory] = useState(bill.category);
-  const [name, setName] = useState(bill.name);
-  const [provider, setProvider] = useState(bill.provider);
   const [amount, setAmount] = useState(String(bill.amount));
   const [dueDate, setDueDate] = useState(bill.dueDate);
   const [autoPay, setAutoPay] = useState(bill.autoPay);
@@ -268,8 +266,8 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
     if (!val || val <= 0) return;
     updateBill(bill.id, {
       category,
-      name: name.trim() || category,
-      provider: provider.trim() || category,
+      name: category,
+      provider: "",
       amount: val,
       dueDate,
       autoPay,
@@ -294,16 +292,6 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Label</Label>
-          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Provider</Label>
-          <Input className="h-10 sm:h-9" value={provider} onChange={(e) => setProvider(e.target.value)} />
-        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">

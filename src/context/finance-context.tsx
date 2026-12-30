@@ -755,7 +755,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         id: generateId("tx"),
         type: "out",
         kind: "bill_payment",
-        title: `${target.name} (${target.provider})`,
+        title: target.category || target.name,
         category: "Bills & Utilities",
         amount,
         date: payDate,

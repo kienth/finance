@@ -508,16 +508,18 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-semibold text-sm">
-                            <span className="truncate">{bill.name}</span>
+                            <span className="truncate">{bill.category}</span>
                             {bill.autoPay && (
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0">
                                 Auto
                               </Badge>
                             )}
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">
-                            {bill.provider} · {bill.category}
-                          </div>
+                          {bill.notes && (
+                            <div className="text-xs text-muted-foreground truncate">
+                              {bill.notes}
+                            </div>
+                          )}
                         </div>
                         <span className="font-bold text-sm tabular-nums shrink-0">
                           {formatCurrency(bill.amount, currency)}
@@ -574,8 +576,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Bill & Provider</TableHead>
-                      <TableHead>Category</TableHead>
+                      <TableHead>Bill Category</TableHead>
                       <TableHead>Due Date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Cycle</TableHead>
@@ -588,19 +589,18 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                       <TableRow key={bill.id}>
                         <TableCell>
                           <div className="flex items-center gap-2 font-medium">
-                            <span>{bill.name}</span>
+                            <span>{bill.category}</span>
                             {bill.autoPay && (
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                 Auto
                               </Badge>
                             )}
                           </div>
-                          <div className="text-xs text-muted-foreground">
-                            {bill.provider} · {bill.account}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{bill.category}</Badge>
+                          {bill.notes && (
+                            <div className="text-xs text-muted-foreground line-clamp-1">
+                              {bill.notes}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">
                           {formatShortDate(bill.dueDate)}
