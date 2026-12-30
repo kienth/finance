@@ -20,6 +20,7 @@ import {
   type FinanceState,
   type IncomeItem,
   type LoanItem,
+  type SavingsItem,
   type TransactionItem,
 } from "@/types/finance";
 import { createDemoState, createEmptyState } from "@/lib/demo-data";
@@ -57,6 +58,7 @@ function readClientSnapshot(): FinanceState {
       if (parsed && Array.isArray(parsed.transactions) && parsed.settings) {
         clientSnapshot = {
           ...parsed,
+          savings: Array.isArray(parsed.savings) ? parsed.savings : [],
           settings: {
             ...parsed.settings,
             currency: "PHP",
@@ -141,6 +143,18 @@ interface FinanceContextValue {
   updateLoan: (id: string, patch: Partial<LoanItem>) => void;
   deleteLoan: (id: string) => void;
   logLoanPayment: (id: string, amount: number, paidDate?: string, note?: string) => void;
+  // Savings
+  addSavings: (item: Omit<SavingsItem, "id" | "createdAt">) => void;
+  updateSavings: (id: string, patch: Partial<SavingsItem>) => void;
+  deleteSavings: (id: string) => void;
+  adjustSavingsBalance: (
+    id: string,
+    mode: "deposit" | "withdraw",
+    amount: number,
+    date?: string,
+    note?: string,
+    logToLedger?: boolean
+  ) => void;
   // Transactions
   addTransaction: (tx: Omit<TransactionItem, "id" | "createdAt">) => void;
   deleteTransaction: (id: string) => void;
@@ -210,6 +224,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const nextIncomes = res.data.incomes ?? [];
         const nextBills = res.data.bills ?? [];
         const nextLoans = res.data.loans ?? [];
+        const nextSavings = res.data.savings ?? [];
         const nextTransactions = res.data.transactions ?? [];
 
         const latest = readClientSnapshot();
@@ -226,6 +241,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           JSON.stringify(latest.incomes) !== JSON.stringify(nextIncomes) ||
           JSON.stringify(latest.bills) !== JSON.stringify(nextBills) ||
           JSON.stringify(latest.loans) !== JSON.stringify(nextLoans) ||
+          JSON.stringify(latest.savings) !== JSON.stringify(nextSavings) ||
           JSON.stringify(latest.transactions) !== JSON.stringify(nextTransactions);
         const catsChanged =
           JSON.stringify(latest.settings.incomeCategories) !== JSON.stringify(nextIncCats) ||
@@ -240,6 +256,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           incomes: dataChanged ? nextIncomes : prev.incomes,
           bills: dataChanged ? nextBills : prev.bills,
           loans: dataChanged ? nextLoans : prev.loans,
+          savings: dataChanged ? nextSavings : prev.savings,
           transactions: dataChanged ? nextTransactions : prev.transactions,
           settings: {
             ...prev.settings,
@@ -460,6 +477,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     state.incomes,
     state.bills,
     state.loans,
+    state.savings,
     state.transactions,
     state.settings.appsScriptUrl,
     state.settings.appsScriptToken,
@@ -978,6 +996,90 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const addSavings = useCallback((item: Omit<SavingsItem, "id" | "createdAt">) => {
+    const newItem: SavingsItem = {
+      ...item,
+      id: generateId("sav"),
+      createdAt: new Date().toISOString(),
+    };
+    writeClientState((prev) => ({
+      ...prev,
+      savings: [newItem, ...prev.savings],
+    }));
+    toast.success(`Savings fund "${item.name}" created`);
+  }, []);
+
+  const updateSavings = useCallback((id: string, patch: Partial<SavingsItem>) => {
+    writeClientState((prev) => ({
+      ...prev,
+      savings: prev.savings.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }));
+    toast.success("Savings fund updated");
+  }, []);
+
+  const deleteSavings = useCallback((id: string) => {
+    writeClientState((prev) => ({
+      ...prev,
+      savings: prev.savings.filter((s) => s.id !== id),
+    }));
+    toast.success("Savings fund removed");
+  }, []);
+
+  const adjustSavingsBalance = useCallback(
+    (
+      id: string,
+      mode: "deposit" | "withdraw",
+      amount: number,
+      date?: string,
+      note?: string,
+      logToLedger = false
+    ) => {
+      const txDate = date || todayISO();
+      const createdAt = new Date().toISOString();
+      writeClientState((prev) => {
+        const target = prev.savings.find((s) => s.id === id);
+        if (!target) return prev;
+        const delta = mode === "deposit" ? amount : -amount;
+        const nextBal = Math.max(0, Number((target.currentBalance + delta).toFixed(2)));
+        const updatedSavings = prev.savings.map((s) =>
+          s.id === id ? { ...s, currentBalance: nextBal } : s
+        );
+
+        const nextTransactions = logToLedger
+          ? [
+              {
+                id: generateId("tx"),
+                type: mode === "deposit" ? ("out" as const) : ("in" as const),
+                kind: mode === "deposit" ? ("expense" as const) : ("income" as const),
+                title: `${mode === "deposit" ? "Savings Deposit" : "Savings Withdrawal"}: ${target.name}`,
+                category: "Savings",
+                amount,
+                date: txDate,
+                account: "Savings" as const,
+                relatedId: target.id,
+                notes: note || `New balance: ${formatCurrency(nextBal, prev.settings.currency)}`,
+                createdAt,
+              },
+              ...prev.transactions,
+            ]
+          : prev.transactions;
+
+        toast.success(
+          mode === "deposit"
+            ? `Deposited ${formatCurrency(amount, prev.settings.currency)} to "${target.name}"`
+            : `Withdrew ${formatCurrency(amount, prev.settings.currency)} from "${target.name}"`
+        );
+
+        return {
+          ...prev,
+          savings: updatedSavings,
+          transactions: nextTransactions,
+        };
+      });
+    },
+    []
+  );
+
   const addTransaction = useCallback((tx: Omit<TransactionItem, "id" | "createdAt">) => {
     const newTx: TransactionItem = {
       ...tx,
@@ -1014,6 +1116,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         incomes: data.incomes ?? prev.incomes,
         bills: data.bills ?? prev.bills,
         loans: data.loans ?? prev.loans,
+        savings: data.savings ?? prev.savings,
         transactions: data.transactions ?? prev.transactions,
         settings: {
           ...prev.settings,
@@ -1100,6 +1203,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         incomes: Array.isArray(parsed.incomes) ? parsed.incomes : [],
         bills: Array.isArray(parsed.bills) ? parsed.bills : [],
         loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+        savings: Array.isArray(parsed.savings) ? parsed.savings : [],
         transactions: parsed.transactions,
         settings: { ...prev.settings, ...(parsed.settings ?? {}) },
       }));
@@ -1137,6 +1241,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateLoan,
       deleteLoan,
       logLoanPayment,
+      addSavings,
+      updateSavings,
+      deleteSavings,
+      adjustSavingsBalance,
       addTransaction,
       deleteTransaction,
       updateSettings,
@@ -1173,6 +1281,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateLoan,
       deleteLoan,
       logLoanPayment,
+      addSavings,
+      updateSavings,
+      deleteSavings,
+      adjustSavingsBalance,
       addTransaction,
       deleteTransaction,
       updateSettings,

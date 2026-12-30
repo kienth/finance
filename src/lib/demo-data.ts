@@ -231,6 +231,38 @@ export function createDemoState(): FinanceState {
         createdAt: nowIso,
       },
     ],
+    savings: [
+      {
+        id: "sav_1",
+        name: "Emergency Fund",
+        category: "Emergency Fund",
+        targetAmount: 150000,
+        currentBalance: 95000,
+        targetDate: addMonthsISO(today, 8),
+        notes: "6 months household buffer",
+        createdAt: nowIso,
+      },
+      {
+        id: "sav_2",
+        name: "Pag-IBIG MP2 Savings",
+        category: "Investment",
+        targetAmount: 200000,
+        currentBalance: 72500,
+        targetDate: addMonthsISO(today, 24),
+        notes: "5-year tax-free dividend savings",
+        createdAt: nowIso,
+      },
+      {
+        id: "sav_3",
+        name: "Family Vacation Fund",
+        category: "Travel",
+        targetAmount: 50000,
+        currentBalance: 31000,
+        targetDate: addMonthsISO(today, 5),
+        notes: "Flights & hotel budget",
+        createdAt: nowIso,
+      },
+    ],
     transactions: [
       // Current month transactions
       {
@@ -604,6 +636,7 @@ export function createEmptyState(): FinanceState {
     incomes: [],
     bills: [],
     loans: [],
+    savings: [],
     transactions: [],
   };
 }

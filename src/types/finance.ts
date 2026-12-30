@@ -139,10 +139,32 @@ export interface AppSettings {
   lastSyncedAt: string | null;
 }
 
+export type SavingsCategory =
+  | "Emergency Fund"
+  | "Travel"
+  | "Home"
+  | "Education"
+  | "Investment"
+  | "Retirement"
+  | "Purchase Goal"
+  | "General";
+
+export interface SavingsItem {
+  id: string;
+  name: string;
+  category: SavingsCategory;
+  targetAmount: number; // 0 = open-ended savings fund
+  currentBalance: number;
+  targetDate?: string; // YYYY-MM-DD
+  notes?: string;
+  createdAt: string;
+}
+
 export interface FinanceState {
   incomes: IncomeItem[];
   bills: BillItem[];
   loans: LoanItem[];
+  savings: SavingsItem[];
   transactions: TransactionItem[];
   settings: AppSettings;
 }

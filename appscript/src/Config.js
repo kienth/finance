@@ -23,6 +23,7 @@ const FINFLOW_CONFIG = {
     INCOMES: "Incomes",
     BILLS: "Bills",
     LOANS: "Loans",
+    SAVINGS: "Savings",
     TRANSACTIONS: "Transactions",
     CATEGORIES: "Categories",
   },
@@ -103,6 +104,16 @@ const FINFLOW_CONFIG = {
       "notes",
       "createdAt",
     ],
+    Savings: [
+      "id",
+      "name",
+      "category",
+      "targetAmount",
+      "currentBalance",
+      "targetDate",
+      "notes",
+      "createdAt",
+    ],
     Transactions: [
       "id",
       "type",
@@ -125,6 +136,8 @@ const FINFLOW_CONFIG = {
     interestRate: true,
     monthlyPayment: true,
     paymentsMade: true,
+    targetAmount: true,
+    currentBalance: true,
   },
   BOOLEAN_FIELDS: {
     autoPay: true,

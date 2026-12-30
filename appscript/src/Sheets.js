@@ -41,6 +41,7 @@ function setupFinanceSheet() {
   ensureDataTab_(ss, FINFLOW_CONFIG.SHEETS.INCOMES, FINFLOW_CONFIG.SCHEMAS.Incomes, "#059669");
   ensureDataTab_(ss, FINFLOW_CONFIG.SHEETS.BILLS, FINFLOW_CONFIG.SCHEMAS.Bills, "#d97706");
   ensureDataTab_(ss, FINFLOW_CONFIG.SHEETS.LOANS, FINFLOW_CONFIG.SCHEMAS.Loans, "#2563eb");
+  ensureDataTab_(ss, FINFLOW_CONFIG.SHEETS.SAVINGS, FINFLOW_CONFIG.SCHEMAS.Savings, "#0d9488");
   ensureDataTab_(
     ss,
     FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
@@ -118,6 +119,8 @@ function ensureSummaryTab_(ss) {
     ["Total Active Loan Debt", '=SUMIF(Loans!L:L, "active", Loans!F:F)'],
     ["Monthly Loan Commitment", '=SUMIF(Loans!L:L, "active", Loans!H:H)'],
     ["Active Loans Count", '=COUNTIF(Loans!L:L, "active")'],
+    ["Total Savings Balance", "=SUM(Savings!E:E)"],
+    ["Total Savings Goal Target", "=SUM(Savings!D:D)"],
   ];
 
   sheet.clearContents();
@@ -141,9 +144,10 @@ function ensureSummaryTab_(ss) {
   // Format currency rows in Philippine Peso (₱)
   sheet.getRange("B6:B11").setNumberFormat('"₱"#,##0.00');
   sheet.getRange("B13:B14").setNumberFormat('"₱"#,##0.00');
+  sheet.getRange("B16:B17").setNumberFormat('"₱"#,##0.00');
   sheet.getRange("B12").setNumberFormat("#,##0");
   sheet.getRange("B15").setNumberFormat("#,##0");
-  sheet.getRange("A6:A15").setFontWeight("bold");
+  sheet.getRange("A6:A17").setFontWeight("bold");
 
   sheet.setColumnWidth(1, 290);
   sheet.setColumnWidth(2, 260);
@@ -237,7 +241,9 @@ function writeSheetRecords(sheetName, columns, records) {
       col === "amount" ||
       col === "principalAmount" ||
       col === "remainingBalance" ||
-      col === "monthlyPayment"
+      col === "monthlyPayment" ||
+      col === "targetAmount" ||
+      col === "currentBalance"
     ) {
       sheet.getRange(2, idx + 1, rows.length, 1).setNumberFormat('"₱"#,##0.00');
     }
@@ -385,6 +391,7 @@ function computeFinanceVersion() {
     FINFLOW_CONFIG.SHEETS.INCOMES,
     FINFLOW_CONFIG.SHEETS.BILLS,
     FINFLOW_CONFIG.SHEETS.LOANS,
+    FINFLOW_CONFIG.SHEETS.SAVINGS,
     FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
     FINFLOW_CONFIG.SHEETS.CATEGORIES,
   ];

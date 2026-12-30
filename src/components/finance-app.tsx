@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  PiggyBank,
   Plus,
   Receipt,
   RefreshCw,
@@ -48,6 +49,7 @@ import { TransactionsView } from "@/components/views/transactions-view";
 import { IncomesView } from "@/components/views/incomes-view";
 import { BillsView } from "@/components/views/bills-view";
 import { LoansView } from "@/components/views/loans-view";
+import { SavingsView } from "@/components/views/savings-view";
 import { DueDatesView } from "@/components/views/due-dates-view";
 import { SettingsView } from "@/components/views/settings-view";
 import type { BillItem, IncomeItem, LoanItem } from "@/types/finance";
@@ -58,6 +60,7 @@ const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ class
   { id: "incomes", label: "Incomes", icon: TrendingUp },
   { id: "bills", label: "Bills & Expenses", icon: Receipt },
   { id: "loans", label: "Loans", icon: Landmark },
+  { id: "savings", label: "Savings", icon: PiggyBank },
   { id: "due-dates", label: "Due Dates", icon: CalendarClock },
   { id: "settings", label: "Settings & Sync", icon: Settings },
 ];
@@ -157,6 +160,7 @@ export function FinanceApp() {
   const overdueCount = urgentAlerts.filter((a) => a.urgency === "overdue").length;
   const unpaidBillsCount = state.bills.filter((b) => b.status === "unpaid").length;
   const activeLoansCount = state.loans.filter((l) => l.status === "active").length;
+  const savingsCount = state.savings.length;
 
   const renderNavLinks = () => (
     <nav className="flex-1 space-y-1 px-3 py-2">
@@ -183,6 +187,12 @@ export function FinanceApp() {
           badge = (
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
               {activeLoansCount}
+            </span>
+          );
+        } else if (item.id === "savings" && savingsCount > 0) {
+          badge = (
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {savingsCount}
             </span>
           );
         }
@@ -496,6 +506,7 @@ export function FinanceApp() {
                   onEditLoan={setEditingLoan}
                 />
               )}
+              {activeView === "savings" && <SavingsView />}
               {activeView === "due-dates" && (
                 <DueDatesView onPayBill={setPayingBill} onPayLoan={setPayingLoan} />
               )}

@@ -448,6 +448,7 @@ npm run gas:open   # Run setupFinanceSheet -> Deploy -> Web app (Anyone)`}
               <code className="font-mono">Incomes</code> ({state.incomes.length}),{" "}
               <code className="font-mono">Bills</code> ({state.bills.length}),{" "}
               <code className="font-mono">Loans</code> ({state.loans.length}),{" "}
+              <code className="font-mono">Savings</code> ({state.savings.length}),{" "}
               <code className="font-mono">Transactions</code> ({state.transactions.length}),{" "}
               <code className="font-mono">Categories</code> ({incomeCategories.length + billCategories.length})
             </p>

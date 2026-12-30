@@ -61,6 +61,7 @@ export type NavView =
   | "incomes"
   | "bills"
   | "loans"
+  | "savings"
   | "due-dates"
   | "settings";
 

@@ -54,6 +54,10 @@ function doGet(e) {
       const incomes = readSheetRecords(FINFLOW_CONFIG.SHEETS.INCOMES, FINFLOW_CONFIG.SCHEMAS.Incomes);
       const bills = readSheetRecords(FINFLOW_CONFIG.SHEETS.BILLS, FINFLOW_CONFIG.SCHEMAS.Bills);
       const loans = readSheetRecords(FINFLOW_CONFIG.SHEETS.LOANS, FINFLOW_CONFIG.SCHEMAS.Loans);
+      const savings = readSheetRecords(
+        FINFLOW_CONFIG.SHEETS.SAVINGS,
+        FINFLOW_CONFIG.SCHEMAS.Savings
+      );
       const transactions = readSheetRecords(
         FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
         FINFLOW_CONFIG.SCHEMAS.Transactions
@@ -72,6 +76,7 @@ function doGet(e) {
           incomes: incomes.length,
           bills: bills.length,
           loans: loans.length,
+          savings: savings.length,
           transactions: transactions.length,
           categories: cats.incomeCategories.length + cats.billCategories.length,
         },
@@ -82,6 +87,10 @@ function doGet(e) {
       const incomes = readSheetRecords(FINFLOW_CONFIG.SHEETS.INCOMES, FINFLOW_CONFIG.SCHEMAS.Incomes);
       const bills = readSheetRecords(FINFLOW_CONFIG.SHEETS.BILLS, FINFLOW_CONFIG.SCHEMAS.Bills);
       const loans = readSheetRecords(FINFLOW_CONFIG.SHEETS.LOANS, FINFLOW_CONFIG.SCHEMAS.Loans);
+      const savings = readSheetRecords(
+        FINFLOW_CONFIG.SHEETS.SAVINGS,
+        FINFLOW_CONFIG.SCHEMAS.Savings
+      );
       const transactions = readSheetRecords(
         FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
         FINFLOW_CONFIG.SCHEMAS.Transactions
@@ -100,6 +109,7 @@ function doGet(e) {
           incomes: incomes,
           bills: bills,
           loans: loans,
+          savings: savings,
           transactions: transactions,
         },
       });
@@ -140,11 +150,13 @@ function doPost(e) {
       const incomes = Array.isArray(payload.incomes) ? payload.incomes : [];
       const bills = Array.isArray(payload.bills) ? payload.bills : [];
       const loans = Array.isArray(payload.loans) ? payload.loans : [];
+      const savings = Array.isArray(payload.savings) ? payload.savings : [];
       const transactions = Array.isArray(payload.transactions) ? payload.transactions : [];
 
       writeSheetRecords(FINFLOW_CONFIG.SHEETS.INCOMES, FINFLOW_CONFIG.SCHEMAS.Incomes, incomes);
       writeSheetRecords(FINFLOW_CONFIG.SHEETS.BILLS, FINFLOW_CONFIG.SCHEMAS.Bills, bills);
       writeSheetRecords(FINFLOW_CONFIG.SHEETS.LOANS, FINFLOW_CONFIG.SCHEMAS.Loans, loans);
+      writeSheetRecords(FINFLOW_CONFIG.SHEETS.SAVINGS, FINFLOW_CONFIG.SCHEMAS.Savings, savings);
       writeSheetRecords(
         FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
         FINFLOW_CONFIG.SCHEMAS.Transactions,

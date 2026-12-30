@@ -14,6 +14,7 @@ export interface SyncResponse {
     incomes?: number;
     bills?: number;
     loans?: number;
+    savings?: number;
     transactions?: number;
     overdue?: number;
     today?: number;
@@ -81,6 +82,7 @@ export async function pushStateToAppsScript(
           incomes: state.incomes,
           bills: state.bills,
           loans: state.loans,
+          savings: state.savings,
           transactions: state.transactions,
         },
         config: {
