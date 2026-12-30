@@ -57,6 +57,17 @@ const FINFLOW_CONFIG = {
     "Condo / HOA",
     "Other",
   ],
+  DEFAULT_SAVINGS_CATEGORIES: [
+    "Emergency Fund",
+    "Pag-IBIG MP2",
+    "Travel",
+    "Home",
+    "Education",
+    "Investment",
+    "Retirement",
+    "Purchase Goal",
+    "General",
+  ],
   SCHEMAS: {
     Incomes: [
       "id",

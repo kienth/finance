@@ -9,9 +9,11 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  Tag,
   Target,
   Trash2,
   Wallet,
+  X,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,18 +39,7 @@ import {
 } from "@/components/ui/chart";
 import { useFinance } from "@/context/finance-context";
 import { formatCompactCurrency, formatCurrency, formatShortDate, todayISO } from "@/lib/format";
-import type { SavingsCategory, SavingsItem } from "@/types/finance";
-
-const SAVINGS_CATEGORIES: SavingsCategory[] = [
-  "Emergency Fund",
-  "Travel",
-  "Home",
-  "Education",
-  "Investment",
-  "Retirement",
-  "Purchase Goal",
-  "General",
-];
+import type { SavingsItem } from "@/types/finance";
 
 const savingsChartConfig = {
   saved: {
@@ -68,9 +59,10 @@ function SavingsForm({
   initial?: SavingsItem | null;
   onClose: () => void;
 }) {
-  const { addSavings, updateSavings } = useFinance();
-  const [name, setName] = useState(initial?.name ?? "");
-  const [category, setCategory] = useState<SavingsCategory>(initial?.category ?? "Emergency Fund");
+  const { savingsCategories, addSavings, updateSavings, addSavingsCategory } = useFinance();
+  const [category, setCategory] = useState<string>(
+    initial?.category ?? savingsCategories[0] ?? "Emergency Fund"
+  );
   const [currentBalance, setCurrentBalance] = useState(
     initial ? String(initial.currentBalance) : ""
   );
@@ -79,18 +71,32 @@ function SavingsForm({
   );
   const [targetDate, setTargetDate] = useState(initial?.targetDate ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [showNewCatInput, setShowNewCatInput] = useState(false);
+  const [newCatDraft, setNewCatDraft] = useState("");
+
+  const activeCategory = savingsCategories.includes(category)
+    ? category
+    : (savingsCategories[0] ?? "General");
+
+  const handleAddInlineCategory = () => {
+    const cleaned = newCatDraft.trim();
+    if (!cleaned) return;
+    addSavingsCategory(cleaned);
+    setCategory(cleaned);
+    setNewCatDraft("");
+    setShowNewCatInput(false);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
     const bal = currentBalance.trim() === "" ? 0 : Number(currentBalance);
     const target = targetAmount.trim() === "" ? 0 : Number(targetAmount);
     if (Number.isNaN(bal) || bal < 0 || Number.isNaN(target) || target < 0) return;
 
     if (initial) {
       updateSavings(initial.id, {
-        name: name.trim(),
-        category,
+        name: activeCategory,
+        category: activeCategory,
         currentBalance: bal,
         targetAmount: target,
         targetDate: targetDate || undefined,
@@ -98,8 +104,8 @@ function SavingsForm({
       });
     } else {
       addSavings({
-        name: name.trim(),
-        category,
+        name: activeCategory,
+        category: activeCategory,
         currentBalance: bal,
         targetAmount: target,
         targetDate: targetDate || undefined,
@@ -111,34 +117,51 @@ function SavingsForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="sav-name">Savings Fund Name *</Label>
-          <Input
-            id="sav-name"
-            className="h-10 sm:h-9"
-            placeholder="e.g. Emergency Fund, MP2, Travel"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label>Savings Category *</Label>
+          <button
+            type="button"
+            onClick={() => setShowNewCatInput((v) => !v)}
+            className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
+          >
+            <Plus className="size-3" />
+            New Category
+          </button>
         </div>
-        <div className="space-y-1.5">
-          <Label>Category</Label>
-          <Select value={category} onValueChange={(v) => v && setCategory(v as SavingsCategory)}>
-            <SelectTrigger className="w-full h-10 sm:h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SAVINGS_CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Select value={activeCategory} onValueChange={(v) => v && setCategory(v)}>
+          <SelectTrigger className="w-full h-10 sm:h-9">
+            <SelectValue placeholder="Select savings category" />
+          </SelectTrigger>
+          <SelectContent>
+            {savingsCategories.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+
+      {showNewCatInput && (
+        <div className="flex items-center gap-2 rounded-xl border bg-muted/40 p-2">
+          <Input
+            className="h-8 text-xs bg-background"
+            placeholder="e.g. Pag-IBIG MP2, Kids Tuition, Car Downpayment..."
+            value={newCatDraft}
+            onChange={(e) => setNewCatDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddInlineCategory();
+              }
+            }}
+          />
+          <Button type="button" size="xs" className="h-8 shrink-0" onClick={handleAddInlineCategory}>
+            Add
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
@@ -199,7 +222,7 @@ function SavingsForm({
           Cancel
         </Button>
         <Button type="submit" className="h-10 sm:h-9">
-          {initial ? "Save Changes" : "Create Savings Fund"}
+          {initial ? "Save Changes" : "Add Savings"}
         </Button>
       </div>
     </form>
@@ -330,25 +353,47 @@ function AdjustBalanceForm({
 }
 
 export function SavingsView() {
-  const { state, deleteSavings } = useFinance();
+  const {
+    state,
+    savingsCategories,
+    deleteSavings,
+    addSavingsCategory,
+    deleteSavingsCategory,
+  } = useFinance();
   const { currency } = state.settings;
 
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [manageCatsOpen, setManageCatsOpen] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState("");
   const [editingItem, setEditingItem] = useState<SavingsItem | null>(null);
   const [adjustState, setAdjustState] = useState<{
     item: SavingsItem;
     mode: "deposit" | "withdraw";
   } | null>(null);
 
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of state.savings) {
+      map.set(s.category, (map.get(s.category) ?? 0) + 1);
+    }
+    return Array.from(map.entries());
+  }, [state.savings]);
+
+  const filteredSavings = useMemo(() => {
+    if (categoryFilter === "all") return state.savings;
+    return state.savings.filter((s) => s.category === categoryFilter);
+  }, [state.savings, categoryFilter]);
+
   const stats = useMemo(() => {
-    const totalSaved = state.savings.reduce((s, x) => s + x.currentBalance, 0);
-    const totalTarget = state.savings.reduce((s, x) => s + x.targetAmount, 0);
-    const goalScopedSaved = state.savings
+    const totalSaved = filteredSavings.reduce((s, x) => s + x.currentBalance, 0);
+    const totalTarget = filteredSavings.reduce((s, x) => s + x.targetAmount, 0);
+    const goalScopedSaved = filteredSavings
       .filter((x) => x.targetAmount > 0)
       .reduce((s, x) => s + Math.min(x.currentBalance, x.targetAmount), 0);
     const overallPct =
       totalTarget > 0 ? Math.min(100, Math.round((goalScopedSaved / totalTarget) * 100)) : 0;
-    const reachedCount = state.savings.filter(
+    const reachedCount = filteredSavings.filter(
       (x) => x.targetAmount > 0 && x.currentBalance >= x.targetAmount
     ).length;
 
@@ -356,20 +401,28 @@ export function SavingsView() {
       totalSaved,
       totalTarget,
       overallPct,
-      fundCount: state.savings.length,
+      fundCount: filteredSavings.length,
       reachedCount,
     };
-  }, [state.savings]);
+  }, [filteredSavings]);
 
   const chartData = useMemo(
     () =>
-      state.savings.map((s) => ({
-        name: s.name.length > 18 ? `${s.name.slice(0, 17)}…` : s.name,
+      filteredSavings.map((s) => ({
+        name: s.category.length > 18 ? `${s.category.slice(0, 17)}…` : s.category,
         saved: s.currentBalance,
         remaining: s.targetAmount > 0 ? Math.max(0, s.targetAmount - s.currentBalance) : 0,
       })),
-    [state.savings]
+    [filteredSavings]
   );
+
+  const handleAddCustomCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryInput.trim()) return;
+    if (addSavingsCategory(newCategoryInput)) {
+      setNewCategoryInput("");
+    }
+  };
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -378,14 +431,45 @@ export function SavingsView() {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Savings & Goals</h2>
           <p className="text-sm text-muted-foreground">
-            Track emergency funds, MP2/time deposits, travel budgets, and long-term goals.
+            Select savings categories stored in Google Sheets, track goal progress, and deposit or withdraw anytime.
           </p>
         </div>
-        <Button size="sm" onClick={() => setAddOpen(true)}>
-          <Plus className="size-4" />
-          Add Savings Fund
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setManageCatsOpen(true)}>
+            <Tag className="size-4" />
+            Categories ({savingsCategories.length})
+          </Button>
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" />
+            Add Savings
+          </Button>
+        </div>
       </div>
+
+      {/* Category Filter Pills */}
+      {categoryCounts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant={categoryFilter === "all" ? "default" : "outline"}
+            onClick={() => setCategoryFilter("all")}
+          >
+            All Categories ({state.savings.length})
+          </Button>
+          {categoryCounts.map(([cat, count]) => (
+            <Button
+              key={cat}
+              type="button"
+              size="xs"
+              variant={categoryFilter === cat ? "default" : "outline"}
+              onClick={() => setCategoryFilter((cur) => (cur === cat ? "all" : cat))}
+            >
+              {cat} ({count})
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -450,7 +534,7 @@ export function SavingsView() {
         <Card className="card-interactive">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Savings Progress Overview</CardTitle>
-            <CardDescription>Current balance vs remaining amount to goal per fund</CardDescription>
+            <CardDescription>Current balance vs remaining amount to goal per category</CardDescription>
           </CardHeader>
           <CardContent className="px-2 sm:px-6">
             <ChartContainer
@@ -504,22 +588,22 @@ export function SavingsView() {
       )}
 
       {/* Savings Goal Cards */}
-      {state.savings.length === 0 ? (
+      {filteredSavings.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center space-y-3">
             <PiggyBank className="size-8 mx-auto text-muted-foreground" />
             <div className="text-sm text-muted-foreground">
-              No savings funds tracked yet. Create an Emergency Fund, MP2, or Travel Goal to start tracking!
+              No savings tracked yet. Pick a category like Emergency Fund, Pag-IBIG MP2, or Travel to start!
             </div>
             <Button size="sm" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" />
-              Create First Savings Fund
+              Add First Savings
             </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {state.savings.map((item) => {
+          {filteredSavings.map((item) => {
             const hasTarget = item.targetAmount > 0;
             const pct = hasTarget
               ? Math.min(100, Math.round((item.currentBalance / item.targetAmount) * 100))
@@ -534,8 +618,7 @@ export function SavingsView() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <PiggyBank className="size-4 text-emerald-600 shrink-0" />
-                        <CardTitle className="text-base truncate">{item.name}</CardTitle>
-                        <Badge variant="outline">{item.category}</Badge>
+                        <CardTitle className="text-base truncate">{item.category}</CardTitle>
                         {reached && (
                           <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
                             <CheckCircle2 className="size-3 mr-1" />
@@ -552,7 +635,7 @@ export function SavingsView() {
                         variant="ghost"
                         size="icon-xs"
                         onClick={() => setEditingItem(item)}
-                        aria-label="Edit savings fund"
+                        aria-label="Edit savings"
                       >
                         <Pencil className="size-3.5 text-muted-foreground" />
                       </Button>
@@ -560,7 +643,7 @@ export function SavingsView() {
                         variant="ghost"
                         size="icon-xs"
                         onClick={() => deleteSavings(item.id)}
-                        aria-label="Delete savings fund"
+                        aria-label="Delete savings"
                       >
                         <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
                       </Button>
@@ -642,8 +725,8 @@ export function SavingsView() {
       <ResponsiveModal
         open={addOpen}
         onOpenChange={setAddOpen}
-        title="Add Savings Fund"
-        description="Create a savings account or goal synced to your Google Sheet."
+        title="Add Savings"
+        description="Select a savings category synced to your Google Sheet."
         className="sm:max-w-md"
       >
         <SavingsForm onClose={() => setAddOpen(false)} />
@@ -653,8 +736,8 @@ export function SavingsView() {
       <ResponsiveModal
         open={Boolean(editingItem)}
         onOpenChange={(open) => !open && setEditingItem(null)}
-        title="Edit Savings Fund"
-        description="Update savings name, balance, target goal, or date."
+        title="Edit Savings"
+        description="Update savings category, balance, target goal, or date."
         className="sm:max-w-md"
       >
         {editingItem && (
@@ -672,12 +755,12 @@ export function SavingsView() {
         onOpenChange={(open) => !open && setAdjustState(null)}
         title={
           adjustState
-            ? `${adjustState.mode === "deposit" ? "Deposit to" : "Withdraw from"} ${adjustState.item.name}`
+            ? `${adjustState.mode === "deposit" ? "Deposit to" : "Withdraw from"} ${adjustState.item.category}`
             : ""
         }
         description={
           adjustState?.mode === "deposit"
-            ? "Add money to grow this savings fund."
+            ? "Add money to grow this savings balance."
             : "Withdraw funds from this savings balance."
         }
         className="sm:max-w-md"
@@ -690,6 +773,58 @@ export function SavingsView() {
             onClose={() => setAdjustState(null)}
           />
         )}
+      </ResponsiveModal>
+
+      {/* Manage Savings Categories Modal */}
+      <ResponsiveModal
+        open={manageCatsOpen}
+        onOpenChange={setManageCatsOpen}
+        title="Manage Savings Categories"
+        description="Saved directly in your Google Sheet Categories tab so all users share the same list."
+        className="sm:max-w-md"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleAddCustomCategory} className="flex gap-2">
+            <Input
+              className="h-10 sm:h-9"
+              placeholder="e.g. Pag-IBIG MP2, Emergency Fund, Travel..."
+              value={newCategoryInput}
+              onChange={(e) => setNewCategoryInput(e.target.value)}
+            />
+            <Button type="submit" className="h-10 sm:h-9 shrink-0">
+              <Plus className="size-4" />
+              Add
+            </Button>
+          </form>
+
+          <div className="flex flex-wrap gap-2 max-h-60 overflow-y-auto py-1">
+            {savingsCategories.map((cat) => (
+              <Badge
+                key={cat}
+                variant="secondary"
+                className="gap-1.5 py-1.5 pl-3 pr-1.5 text-xs font-medium"
+              >
+                <span>{cat}</span>
+                {savingsCategories.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => deleteSavingsCategory(cat)}
+                    className="rounded-full p-0.5 hover:bg-destructive/15 hover:text-destructive transition-colors"
+                    aria-label={`Remove ${cat}`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </Badge>
+            ))}
+          </div>
+
+          <div className="flex justify-end pt-2 border-t">
+            <Button type="button" variant="outline" onClick={() => setManageCatsOpen(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
       </ResponsiveModal>
     </div>
   );

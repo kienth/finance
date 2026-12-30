@@ -7,6 +7,7 @@ export interface SyncResponse {
   data?: Partial<FinanceState>;
   incomeCategories?: string[];
   billCategories?: string[];
+  savingsCategories?: string[];
   spreadsheetUrl?: string;
   version?: string;
   syncedAt?: string;
@@ -50,6 +51,7 @@ export async function testAppsScriptConnection(
       spreadsheetUrl: json.spreadsheetUrl,
       incomeCategories: json.incomeCategories,
       billCategories: json.billCategories,
+      savingsCategories: json.savingsCategories,
       version: json.version,
       counts: json.counts,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
@@ -91,6 +93,7 @@ export async function pushStateToAppsScript(
           currencySymbol,
           incomeCategories: state.settings.incomeCategories ?? [],
           billCategories: state.settings.billCategories ?? [],
+          savingsCategories: state.settings.savingsCategories ?? [],
         },
       }),
     });
@@ -136,6 +139,7 @@ export async function pullStateFromAppsScript(
       data: json.data,
       incomeCategories: json.incomeCategories,
       billCategories: json.billCategories,
+      savingsCategories: json.savingsCategories,
       spreadsheetUrl: json.spreadsheetUrl,
       version: json.version,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
@@ -152,7 +156,8 @@ export async function saveCategoriesToAppsScript(
   url: string,
   token: string,
   incomeCategories: string[],
-  billCategories: string[]
+  billCategories: string[],
+  savingsCategories: string[]
 ): Promise<SyncResponse> {
   if (!url.trim()) {
     return { ok: false, message: "Apps Script URL is not configured." };
@@ -166,6 +171,7 @@ export async function saveCategoriesToAppsScript(
         token: token.trim(),
         incomeCategories,
         billCategories,
+        savingsCategories,
       }),
     });
     if (!res.ok) {

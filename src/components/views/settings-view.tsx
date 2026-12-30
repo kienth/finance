@@ -48,6 +48,7 @@ export function SettingsView() {
     syncStatus,
     incomeCategories,
     billCategories,
+    savingsCategories,
     updateSettings,
     replaceData,
     resetDemoData,
@@ -98,6 +99,10 @@ export function SettingsView() {
           res.billCategories && res.billCategories.length > 0
             ? res.billCategories
             : settings.billCategories,
+        savingsCategories:
+          res.savingsCategories && res.savingsCategories.length > 0
+            ? res.savingsCategories
+            : settings.savingsCategories,
       });
       toast.success(res.message);
     } else {
@@ -121,6 +126,10 @@ export function SettingsView() {
           res.billCategories && res.billCategories.length > 0
             ? res.billCategories
             : settings.billCategories,
+        savingsCategories:
+          res.savingsCategories && res.savingsCategories.length > 0
+            ? res.savingsCategories
+            : settings.savingsCategories,
       });
       toast.success(res.message);
     } else {
@@ -136,6 +145,7 @@ export function SettingsView() {
       replaceData(res.data, res.spreadsheetUrl, {
         incomeCategories: res.incomeCategories,
         billCategories: res.billCategories,
+        savingsCategories: res.savingsCategories,
       });
       toast.success(res.message);
     } else {
@@ -450,7 +460,8 @@ npm run gas:open   # Run setupFinanceSheet -> Deploy -> Web app (Anyone)`}
               <code className="font-mono">Loans</code> ({state.loans.length}),{" "}
               <code className="font-mono">Savings</code> ({state.savings.length}),{" "}
               <code className="font-mono">Transactions</code> ({state.transactions.length}),{" "}
-              <code className="font-mono">Categories</code> ({incomeCategories.length + billCategories.length})
+              <code className="font-mono">Categories</code> (
+              {incomeCategories.length + billCategories.length + savingsCategories.length})
             </p>
             {settings.lastSyncedAt && (
               <p>Last synced: {new Date(settings.lastSyncedAt).toLocaleString()}</p>

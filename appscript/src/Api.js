@@ -72,13 +72,17 @@ function doGet(e) {
         syncedAt: new Date().toISOString(),
         incomeCategories: cats.incomeCategories,
         billCategories: cats.billCategories,
+        savingsCategories: cats.savingsCategories,
         counts: {
           incomes: incomes.length,
           bills: bills.length,
           loans: loans.length,
           savings: savings.length,
           transactions: transactions.length,
-          categories: cats.incomeCategories.length + cats.billCategories.length,
+          categories:
+            cats.incomeCategories.length +
+            cats.billCategories.length +
+            cats.savingsCategories.length,
         },
       });
     }
@@ -105,6 +109,7 @@ function doGet(e) {
         syncedAt: new Date().toISOString(),
         incomeCategories: cats.incomeCategories,
         billCategories: cats.billCategories,
+        savingsCategories: cats.savingsCategories,
         data: {
           incomes: incomes,
           bills: bills,
@@ -177,11 +182,14 @@ function doPost(e) {
           Array.isArray(body.config.incomeCategories) && body.config.incomeCategories.length > 0;
         const hasBillCats =
           Array.isArray(body.config.billCategories) && body.config.billCategories.length > 0;
-        if (hasIncCats || hasBillCats) {
+        const hasSavCats =
+          Array.isArray(body.config.savingsCategories) && body.config.savingsCategories.length > 0;
+        if (hasIncCats || hasBillCats || hasSavCats) {
           const existingCats = readCategoriesSheet();
           writeCategoriesSheet(
             hasIncCats ? body.config.incomeCategories : existingCats.incomeCategories,
-            hasBillCats ? body.config.billCategories : existingCats.billCategories
+            hasBillCats ? body.config.billCategories : existingCats.billCategories,
+            hasSavCats ? body.config.savingsCategories : existingCats.savingsCategories
           );
         }
       }
@@ -218,8 +226,12 @@ function doPost(e) {
         Array.isArray(body.billCategories) && body.billCategories.length > 0
           ? body.billCategories
           : existingCats.billCategories;
+      const nextSavings =
+        Array.isArray(body.savingsCategories) && body.savingsCategories.length > 0
+          ? body.savingsCategories
+          : existingCats.savingsCategories;
 
-      writeCategoriesSheet(nextIncome, nextBill);
+      writeCategoriesSheet(nextIncome, nextBill, nextSavings);
       const syncedAt = new Date().toISOString();
       setProp(FINFLOW_CONFIG.PROP_KEYS.LAST_SYNCED_AT, syncedAt);
 
@@ -229,6 +241,7 @@ function doPost(e) {
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
         incomeCategories: nextIncome,
         billCategories: nextBill,
+        savingsCategories: nextSavings,
         version: computeFinanceVersion(),
         syncedAt: syncedAt,
       });

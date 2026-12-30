@@ -136,18 +136,23 @@ export interface AppSettings {
   spreadsheetUrl?: string | null;
   incomeCategories?: string[];
   billCategories?: string[];
+  savingsCategories?: string[];
   lastSyncedAt: string | null;
 }
 
-export type SavingsCategory =
-  | "Emergency Fund"
-  | "Travel"
-  | "Home"
-  | "Education"
-  | "Investment"
-  | "Retirement"
-  | "Purchase Goal"
-  | "General";
+export type SavingsCategory = string;
+
+export const DEFAULT_SAVINGS_CATEGORIES: string[] = [
+  "Emergency Fund",
+  "Pag-IBIG MP2",
+  "Travel",
+  "Home",
+  "Education",
+  "Investment",
+  "Retirement",
+  "Purchase Goal",
+  "General",
+];
 
 export interface SavingsItem {
   id: string;

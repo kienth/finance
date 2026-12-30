@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import {
   DEFAULT_BILL_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
+  DEFAULT_SAVINGS_CATEGORIES,
   type AppSettings,
   type BillItem,
   type DueAlertItem,
@@ -72,6 +73,11 @@ function readClientSnapshot(): FinanceState {
               parsed.settings.billCategories.length > 0
                 ? parsed.settings.billCategories
                 : [...DEFAULT_BILL_CATEGORIES],
+            savingsCategories:
+              Array.isArray(parsed.settings.savingsCategories) &&
+              parsed.settings.savingsCategories.length > 0
+                ? parsed.settings.savingsCategories
+                : [...DEFAULT_SAVINGS_CATEGORIES],
           },
         };
         return clientSnapshot;
@@ -122,6 +128,7 @@ interface FinanceContextValue {
   syncStatus: SyncStatus;
   incomeCategories: string[];
   billCategories: string[];
+  savingsCategories: string[];
   // Incomes
   addIncome: (income: Omit<IncomeItem, "id" | "createdAt">, alsoLogTransaction?: boolean) => void;
   updateIncome: (id: string, patch: Partial<IncomeItem>) => void;
@@ -155,6 +162,8 @@ interface FinanceContextValue {
     note?: string,
     logToLedger?: boolean
   ) => void;
+  addSavingsCategory: (category: string) => boolean;
+  deleteSavingsCategory: (category: string) => void;
   // Transactions
   addTransaction: (tx: Omit<TransactionItem, "id" | "createdAt">) => void;
   deleteTransaction: (id: string) => void;
@@ -163,7 +172,11 @@ interface FinanceContextValue {
   replaceData: (
     data: Partial<FinanceState>,
     spreadsheetUrl?: string,
-    categories?: { incomeCategories?: string[]; billCategories?: string[] }
+    categories?: {
+      incomeCategories?: string[];
+      billCategories?: string[];
+      savingsCategories?: string[];
+    }
   ) => void;
   syncFromSheets: (silent?: boolean) => Promise<boolean>;
   resetDemoData: () => void;
@@ -208,6 +221,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       : DEFAULT_BILL_CATEGORIES;
   }, [state.settings.billCategories]);
 
+  const savingsCategories = useMemo(() => {
+    return state.settings.savingsCategories && state.settings.savingsCategories.length > 0
+      ? state.settings.savingsCategories
+      : DEFAULT_SAVINGS_CATEGORIES;
+  }, [state.settings.savingsCategories]);
+
   const syncFromSheets = useCallback(async (silent = false): Promise<boolean> => {
     const current = readClientSnapshot();
     const url = current.settings.appsScriptUrl.trim();
@@ -236,6 +255,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           res.billCategories && res.billCategories.length > 0
             ? res.billCategories
             : latest.settings.billCategories;
+        const nextSavCats =
+          res.savingsCategories && res.savingsCategories.length > 0
+            ? res.savingsCategories
+            : latest.settings.savingsCategories;
 
         const dataChanged =
           JSON.stringify(latest.incomes) !== JSON.stringify(nextIncomes) ||
@@ -245,7 +268,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           JSON.stringify(latest.transactions) !== JSON.stringify(nextTransactions);
         const catsChanged =
           JSON.stringify(latest.settings.incomeCategories) !== JSON.stringify(nextIncCats) ||
-          JSON.stringify(latest.settings.billCategories) !== JSON.stringify(nextBillCats);
+          JSON.stringify(latest.settings.billCategories) !== JSON.stringify(nextBillCats) ||
+          JSON.stringify(latest.settings.savingsCategories) !== JSON.stringify(nextSavCats);
         const changed = dataChanged || catsChanged;
 
         if (dataChanged) {
@@ -262,6 +286,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             ...prev.settings,
             incomeCategories: nextIncCats,
             billCategories: nextBillCats,
+            savingsCategories: nextSavCats,
             spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
             lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
           },
@@ -346,7 +371,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     void testAppsScriptConnection(url, state.settings.appsScriptToken).then((res) => {
       if (cancelled || !res.ok) return;
       if (res.version) lastRemoteVersionRef.current = res.version;
-      if (res.incomeCategories?.length || res.billCategories?.length) {
+      if (
+        res.incomeCategories?.length ||
+        res.billCategories?.length ||
+        res.savingsCategories?.length
+      ) {
         writeClientState((prev) => ({
           ...prev,
           settings: {
@@ -359,6 +388,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               res.billCategories && res.billCategories.length > 0
                 ? res.billCategories
                 : prev.settings.billCategories,
+            savingsCategories:
+              res.savingsCategories && res.savingsCategories.length > 0
+                ? res.savingsCategories
+                : prev.settings.savingsCategories,
             spreadsheetUrl: res.spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
           },
         }));
@@ -397,12 +430,17 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           latest.settings.billCategories && latest.settings.billCategories.length > 0
             ? latest.settings.billCategories
             : [...DEFAULT_BILL_CATEGORIES];
+        const sCats =
+          latest.settings.savingsCategories && latest.settings.savingsCategories.length > 0
+            ? latest.settings.savingsCategories
+            : [...DEFAULT_SAVINGS_CATEGORIES];
 
         const res = await saveCategoriesToAppsScript(
           url,
           latest.settings.appsScriptToken,
           incCats,
-          bCats
+          bCats,
+          sCats
         );
         if (res.ok) {
           if (res.version) lastRemoteVersionRef.current = res.version;
@@ -1080,6 +1118,61 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const addSavingsCategory = useCallback(
+    (rawName: string): boolean => {
+      const cleaned = rawName.trim();
+      if (!cleaned) return false;
+      let added = false;
+      writeClientState((prev) => {
+        const existing =
+          prev.settings.savingsCategories && prev.settings.savingsCategories.length > 0
+            ? prev.settings.savingsCategories
+            : [...DEFAULT_SAVINGS_CATEGORIES];
+        if (existing.some((c) => c.toLowerCase() === cleaned.toLowerCase())) {
+          return prev;
+        }
+        added = true;
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            savingsCategories: [...existing, cleaned],
+          },
+        };
+      });
+      if (added) {
+        toast.success(`Savings category "${cleaned}" saved`);
+        scheduleCategoriesSheetSync();
+      } else {
+        toast.info(`Category "${cleaned}" already exists`);
+      }
+      return added;
+    },
+    [scheduleCategoriesSheetSync]
+  );
+
+  const deleteSavingsCategory = useCallback(
+    (category: string) => {
+      writeClientState((prev) => {
+        const existing =
+          prev.settings.savingsCategories && prev.settings.savingsCategories.length > 0
+            ? prev.settings.savingsCategories
+            : [...DEFAULT_SAVINGS_CATEGORIES];
+        const filtered = existing.filter((c) => c !== category);
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            savingsCategories: filtered.length > 0 ? filtered : ["General"],
+          },
+        };
+      });
+      toast.success(`Removed savings category "${category}"`);
+      scheduleCategoriesSheetSync();
+    },
+    [scheduleCategoriesSheetSync]
+  );
+
   const addTransaction = useCallback((tx: Omit<TransactionItem, "id" | "createdAt">) => {
     const newTx: TransactionItem = {
       ...tx,
@@ -1109,7 +1202,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     (
       data: Partial<FinanceState>,
       spreadsheetUrl?: string,
-      categories?: { incomeCategories?: string[]; billCategories?: string[] }
+      categories?: {
+        incomeCategories?: string[];
+        billCategories?: string[];
+        savingsCategories?: string[];
+      }
     ) => {
       skipNextAutoSyncRef.current = true;
       writeClientState((prev) => ({
@@ -1129,6 +1226,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             categories?.billCategories && categories.billCategories.length > 0
               ? categories.billCategories
               : prev.settings.billCategories,
+          savingsCategories:
+            categories?.savingsCategories && categories.savingsCategories.length > 0
+              ? categories.savingsCategories
+              : prev.settings.savingsCategories,
           spreadsheetUrl: spreadsheetUrl ?? prev.settings.spreadsheetUrl ?? null,
           lastSyncedAt: new Date().toISOString(),
         },
@@ -1223,6 +1324,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       incomeCategories,
       billCategories,
+      savingsCategories,
       addIncome,
       updateIncome,
       deleteIncome,
@@ -1245,6 +1347,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateSavings,
       deleteSavings,
       adjustSavingsBalance,
+      addSavingsCategory,
+      deleteSavingsCategory,
       addTransaction,
       deleteTransaction,
       updateSettings,
@@ -1263,6 +1367,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       incomeCategories,
       billCategories,
+      savingsCategories,
       addIncome,
       updateIncome,
       deleteIncome,
@@ -1285,6 +1390,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateSavings,
       deleteSavings,
       adjustSavingsBalance,
+      addSavingsCategory,
+      deleteSavingsCategory,
       addTransaction,
       deleteTransaction,
       updateSettings,

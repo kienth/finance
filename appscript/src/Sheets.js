@@ -287,6 +287,9 @@ function ensureCategoriesTab_(ss) {
     FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.forEach(function (name) {
       seedRows.push(["bill", name]);
     });
+    FINFLOW_CONFIG.DEFAULT_SAVINGS_CATEGORIES.forEach(function (name) {
+      seedRows.push(["savings", name]);
+    });
     if (seedRows.length > 0) {
       sheet.getRange(2, 1, seedRows.length, 2).setValues(seedRows);
     }
@@ -294,8 +297,8 @@ function ensureCategoriesTab_(ss) {
 }
 
 /**
- * Reads incomeCategories and billCategories directly from the Google Sheet Categories tab.
- * @returns {{ incomeCategories: string[], billCategories: string[] }}
+ * Reads incomeCategories, billCategories, and savingsCategories directly from the Google Sheet Categories tab.
+ * @returns {{ incomeCategories: string[], billCategories: string[], savingsCategories: string[] }}
  */
 function readCategoriesSheet() {
   const ss = getFinanceSpreadsheet();
@@ -305,6 +308,7 @@ function readCategoriesSheet() {
     return {
       incomeCategories: FINFLOW_CONFIG.DEFAULT_INCOME_CATEGORIES.slice(),
       billCategories: FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.slice(),
+      savingsCategories: FINFLOW_CONFIG.DEFAULT_SAVINGS_CATEGORIES.slice(),
     };
   }
 
@@ -313,10 +317,14 @@ function readCategoriesSheet() {
   const incomeCategories = [];
   /** @type {string[]} */
   const billCategories = [];
+  /** @type {string[]} */
+  const savingsCategories = [];
   /** @type {Record<string, boolean>} */
   const seenInc = {};
   /** @type {Record<string, boolean>} */
   const seenBill = {};
+  /** @type {Record<string, boolean>} */
+  const seenSav = {};
 
   for (let i = 0; i < values.length; i++) {
     const type = String(values[i][0] || "").trim().toLowerCase();
@@ -330,6 +338,9 @@ function readCategoriesSheet() {
     } else if (type === "bill" && !seenBill[key]) {
       seenBill[key] = true;
       billCategories.push(name);
+    } else if (type === "savings" && !seenSav[key]) {
+      seenSav[key] = true;
+      savingsCategories.push(name);
     }
   }
 
@@ -342,15 +353,20 @@ function readCategoriesSheet() {
       billCategories.length > 0
         ? billCategories
         : FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.slice(),
+    savingsCategories:
+      savingsCategories.length > 0
+        ? savingsCategories
+        : FINFLOW_CONFIG.DEFAULT_SAVINGS_CATEGORIES.slice(),
   };
 }
 
 /**
- * Writes incomeCategories and billCategories into the Google Sheet Categories tab.
+ * Writes incomeCategories, billCategories, and savingsCategories into the Google Sheet Categories tab.
  * @param {string[]} incomeCategories
  * @param {string[]} billCategories
+ * @param {string[]} [savingsCategories]
  */
-function writeCategoriesSheet(incomeCategories, billCategories) {
+function writeCategoriesSheet(incomeCategories, billCategories, savingsCategories) {
   const ss = getFinanceSpreadsheet();
   ensureCategoriesTab_(ss);
   const sheet = ss.getSheetByName(FINFLOW_CONFIG.SHEETS.CATEGORIES);
@@ -372,6 +388,12 @@ function writeCategoriesSheet(incomeCategories, billCategories) {
     billCategories.forEach(function (name) {
       const cleaned = String(name || "").trim();
       if (cleaned) rows.push(["bill", cleaned]);
+    });
+  }
+  if (Array.isArray(savingsCategories)) {
+    savingsCategories.forEach(function (name) {
+      const cleaned = String(name || "").trim();
+      if (cleaned) rows.push(["savings", cleaned]);
     });
   }
 
