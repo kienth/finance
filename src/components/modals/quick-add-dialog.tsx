@@ -124,11 +124,11 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
 
   const handleOutflowSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(billAmount);
     const chosenCategory = activeBillCategory;
-    if (!amount || amount <= 0) return;
 
     if (outflowMode === "paid") {
+      const amount = Number(billAmount);
+      if (!amount || amount <= 0) return;
       // Paid Now -> logs directly to In/Out Ledger as an expense
       addTransaction({
         type: "out",
@@ -141,12 +141,14 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         notes: billNotes.trim() || undefined,
       });
     } else {
-      // Pay Later / Bill -> creates a scheduled bill with due-date reminders
+      // Pay Later / Bill -> amount is optional (0 = variable / TBD until paid)
+      const parsed = billAmount.trim() === "" ? 0 : Number(billAmount);
+      if (Number.isNaN(parsed) || parsed < 0) return;
       addBill({
         name: chosenCategory,
         provider: "",
         category: chosenCategory,
-        amount,
+        amount: parsed,
         dueDate: billDate,
         frequency: billFreq,
         autoPay: billAutoPay,
@@ -408,18 +410,20 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="bill-amount">Amount (₱) *</Label>
+                <Label htmlFor="bill-amount">
+                  {outflowMode === "paid" ? "Amount (₱) *" : "Amount (₱) — Optional"}
+                </Label>
                 <Input
                   id="bill-amount"
                   className="h-10 sm:h-9 tabular-nums"
                   type="number"
                   inputMode="decimal"
                   step="0.01"
-                  min="0.01"
-                  placeholder="0.00"
+                  min={outflowMode === "paid" ? "0.01" : "0"}
+                  placeholder={outflowMode === "paid" ? "0.00" : "Variable / TBD"}
                   value={billAmount}
                   onChange={(e) => setBillAmount(e.target.value)}
-                  required
+                  required={outflowMode === "paid"}
                 />
               </div>
             </div>

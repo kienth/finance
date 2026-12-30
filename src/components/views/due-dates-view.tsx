@@ -137,7 +137,13 @@ export function DueDatesView({ onPayBill, onPayLoan }: DueDatesViewProps) {
 
               <div className="flex items-center justify-between gap-3 pt-2 border-t sm:pt-0 sm:border-t-0 sm:justify-end">
                 <span className="text-base font-bold tabular-nums">
-                  {formatCurrency(alert.amount, currency)}
+                  {alert.amount > 0 ? (
+                    formatCurrency(alert.amount, currency)
+                  ) : (
+                    <Badge variant="secondary" className="text-xs font-medium">
+                      Variable
+                    </Badge>
+                  )}
                 </span>
                 <Button size="sm" className="h-9" onClick={() => triggerPay(alert)}>
                   {alert.itemType === "bill" ? "Pay Bill" : "Log Payment"}

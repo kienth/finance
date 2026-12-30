@@ -392,7 +392,13 @@ export function FinanceApp() {
                               </div>
                             </div>
                             <span className="font-semibold text-xs tabular-nums shrink-0">
-                              {formatCurrency(alert.amount, state.settings.currency)}
+                              {alert.amount > 0 ? (
+                                formatCurrency(alert.amount, state.settings.currency)
+                              ) : (
+                                <Badge variant="secondary" className="text-[10px] font-medium">
+                                  Variable
+                                </Badge>
+                              )}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">

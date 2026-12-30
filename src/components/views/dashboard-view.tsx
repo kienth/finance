@@ -682,7 +682,13 @@ export function DashboardView({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-semibold text-sm tabular-nums">
-                        {formatCurrency(alert.amount, currency)}
+                        {alert.amount > 0 ? (
+                          formatCurrency(alert.amount, currency)
+                        ) : (
+                          <Badge variant="secondary" className="text-[11px] font-medium">
+                            Variable
+                          </Badge>
+                        )}
                       </span>
                       <Button
                         size="xs"

@@ -24,7 +24,8 @@ interface PayBillDialogProps {
 
 function PayBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }) {
   const { payBill, state } = useFinance();
-  const [amount, setAmount] = useState(String(bill.amount));
+  const isVariable = !bill.amount || bill.amount <= 0;
+  const [amount, setAmount] = useState(isVariable ? "" : String(bill.amount));
   const [date, setDate] = useState(todayISO());
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -45,14 +46,14 @@ function PayBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void })
         <div className="flex justify-between">
           <span className="text-muted-foreground">Scheduled Amount</span>
           <span className="font-semibold tabular-nums">
-            {formatCurrency(bill.amount, state.settings.currency)}
+            {isVariable ? "Variable (enter actual amount)" : formatCurrency(bill.amount, state.settings.currency)}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="pay-bill-amount">Amount Paid</Label>
+          <Label htmlFor="pay-bill-amount">Amount Paid (₱) *</Label>
           <Input
             id="pay-bill-amount"
             className="h-10 sm:h-9 tabular-nums"
@@ -60,6 +61,7 @@ function PayBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void })
             inputMode="decimal"
             step="0.01"
             min="0.01"
+            placeholder="Enter actual amount"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             required
@@ -255,15 +257,15 @@ export function PayLoanDialog({ loan, onClose }: PayLoanDialogProps) {
 function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }) {
   const { updateBill, billCategories } = useFinance();
   const [category, setCategory] = useState(bill.category);
-  const [amount, setAmount] = useState(String(bill.amount));
+  const [amount, setAmount] = useState(bill.amount > 0 ? String(bill.amount) : "");
   const [dueDate, setDueDate] = useState(bill.dueDate);
   const [autoPay, setAutoPay] = useState(bill.autoPay);
   const [notes, setNotes] = useState(bill.notes ?? "");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = Number(amount);
-    if (!val || val <= 0) return;
+    const val = amount.trim() === "" ? 0 : Number(amount);
+    if (Number.isNaN(val) || val < 0) return;
     updateBill(bill.id, {
       category,
       name: category,
@@ -295,16 +297,16 @@ function EditBillForm({ bill, onClose }: { bill: BillItem; onClose: () => void }
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Amount (₱)</Label>
+          <Label>Amount (₱) — Optional</Label>
           <Input
             className="h-10 sm:h-9 tabular-nums"
             type="number"
             inputMode="decimal"
             step="0.01"
-            min="0.01"
+            min="0"
+            placeholder="Variable / TBD"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            required
           />
         </div>
         <div className="space-y-1.5">

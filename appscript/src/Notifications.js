@@ -154,7 +154,7 @@ function sendDueDateReminders(forceSend, overrideEmail) {
           rel +
           ")</div></td>" +
           '<td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;white-space:nowrap;color:#0f172a;">' +
-          formatMoneyGas_(it.amount, currencySymbol) +
+          (it.amount > 0 ? formatMoneyGas_(it.amount, currencySymbol) : "Variable (TBD)") +
           "</td></tr>"
         );
       })

@@ -657,7 +657,13 @@ export function BillsView({ onAddBill, onAddExpense, onPayBill, onEditBill }: Bi
                           )}
                         </div>
                         <span className="font-bold text-sm tabular-nums shrink-0">
-                          {formatCurrency(bill.amount, currency)}
+                          {bill.amount > 0 ? (
+                            formatCurrency(bill.amount, currency)
+                          ) : (
+                            <Badge variant="secondary" className="text-[11px] font-medium">
+                              Variable
+                            </Badge>
+                          )}
                         </span>
                       </div>
 
@@ -741,7 +747,13 @@ export function BillsView({ onAddBill, onAddExpense, onPayBill, onEditBill }: Bi
                           </span>
                         </TableCell>
                         <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
-                          {formatCurrency(bill.amount, currency)}
+                          {bill.amount > 0 ? (
+                            formatCurrency(bill.amount, currency)
+                          ) : (
+                            <Badge variant="secondary" className="text-xs font-medium">
+                              Variable
+                            </Badge>
+                          )}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
