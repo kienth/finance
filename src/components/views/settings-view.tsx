@@ -46,6 +46,8 @@ export function SettingsView() {
   const {
     state,
     syncStatus,
+    incomeCategories,
+    billCategories,
     updateSettings,
     replaceData,
     resetDemoData,
@@ -88,6 +90,14 @@ export function SettingsView() {
       updateSettings({
         lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
         spreadsheetUrl: res.spreadsheetUrl ?? settings.spreadsheetUrl ?? null,
+        incomeCategories:
+          res.incomeCategories && res.incomeCategories.length > 0
+            ? res.incomeCategories
+            : settings.incomeCategories,
+        billCategories:
+          res.billCategories && res.billCategories.length > 0
+            ? res.billCategories
+            : settings.billCategories,
       });
       toast.success(res.message);
     } else {
@@ -103,6 +113,14 @@ export function SettingsView() {
       updateSettings({
         lastSyncedAt: res.syncedAt ?? new Date().toISOString(),
         spreadsheetUrl: res.spreadsheetUrl ?? settings.spreadsheetUrl ?? null,
+        incomeCategories:
+          res.incomeCategories && res.incomeCategories.length > 0
+            ? res.incomeCategories
+            : settings.incomeCategories,
+        billCategories:
+          res.billCategories && res.billCategories.length > 0
+            ? res.billCategories
+            : settings.billCategories,
       });
       toast.success(res.message);
     } else {
@@ -115,7 +133,10 @@ export function SettingsView() {
     const res = await pullStateFromAppsScript(settings.appsScriptUrl, settings.appsScriptToken);
     setSyncBusy(false);
     if (res.ok && res.data) {
-      replaceData(res.data, res.spreadsheetUrl);
+      replaceData(res.data, res.spreadsheetUrl, {
+        incomeCategories: res.incomeCategories,
+        billCategories: res.billCategories,
+      });
       toast.success(res.message);
     } else {
       toast.error(res.message);
@@ -427,7 +448,8 @@ npm run gas:open   # Run setupFinanceSheet -> Deploy -> Web app (Anyone)`}
               <code className="font-mono">Incomes</code> ({state.incomes.length}),{" "}
               <code className="font-mono">Bills</code> ({state.bills.length}),{" "}
               <code className="font-mono">Loans</code> ({state.loans.length}),{" "}
-              <code className="font-mono">Transactions</code> ({state.transactions.length})
+              <code className="font-mono">Transactions</code> ({state.transactions.length}),{" "}
+              <code className="font-mono">Categories</code> ({incomeCategories.length + billCategories.length})
             </p>
             {settings.lastSyncedAt && (
               <p>Last synced: {new Date(settings.lastSyncedAt).toLocaleString()}</p>

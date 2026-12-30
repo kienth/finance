@@ -5,6 +5,8 @@ import {
 } from "@/types/finance";
 import { addDaysISO, addMonthsISO, todayISO } from "@/lib/format";
 
+const DEFAULT_APPS_SCRIPT_URL = process.env.NEXT_PUBLIC_APPS_SCRIPT_URL ?? "";
+
 export function createDemoState(): FinanceState {
   const today = todayISO();
   const nowIso = new Date().toISOString();
@@ -26,9 +28,9 @@ export function createDemoState(): FinanceState {
       currency: "PHP",
       reminderDays: 7,
       browserNotifications: false,
-      appsScriptUrl: "",
+      appsScriptUrl: DEFAULT_APPS_SCRIPT_URL,
       appsScriptToken: "",
-      autoSync: false,
+      autoSync: Boolean(DEFAULT_APPS_SCRIPT_URL),
       reminderEmail: "",
       spreadsheetUrl: null,
       incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
@@ -590,9 +592,9 @@ export function createEmptyState(): FinanceState {
       currency: "PHP",
       reminderDays: 7,
       browserNotifications: false,
-      appsScriptUrl: "",
+      appsScriptUrl: DEFAULT_APPS_SCRIPT_URL,
       appsScriptToken: "",
-      autoSync: false,
+      autoSync: Boolean(DEFAULT_APPS_SCRIPT_URL),
       reminderEmail: "",
       spreadsheetUrl: null,
       incomeCategories: [...DEFAULT_INCOME_CATEGORIES],

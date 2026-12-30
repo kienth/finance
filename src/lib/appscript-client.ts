@@ -47,6 +47,8 @@ export async function testAppsScriptConnection(
       ok: Boolean(json.ok),
       message: json.message ?? "Connected to Google Apps Script.",
       spreadsheetUrl: json.spreadsheetUrl,
+      incomeCategories: json.incomeCategories,
+      billCategories: json.billCategories,
       version: json.version,
       counts: json.counts,
       syncedAt: json.syncedAt ?? new Date().toISOString(),
@@ -140,6 +142,38 @@ export async function pullStateFromAppsScript(
     return {
       ok: false,
       message: err instanceof Error ? err.message : "Network error while pulling from Sheets.",
+    };
+  }
+}
+
+export async function saveCategoriesToAppsScript(
+  url: string,
+  token: string,
+  incomeCategories: string[],
+  billCategories: string[]
+): Promise<SyncResponse> {
+  if (!url.trim()) {
+    return { ok: false, message: "Apps Script URL is not configured." };
+  }
+  try {
+    const res = await fetch(url.trim(), {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "saveCategories",
+        token: token.trim(),
+        incomeCategories,
+        billCategories,
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, message: `HTTP ${res.status}: Failed to save categories.` };
+    }
+    return (await res.json()) as SyncResponse;
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Network error saving categories to Sheets.",
     };
   }
 }

@@ -58,6 +58,7 @@ function doGet(e) {
         FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
         FINFLOW_CONFIG.SCHEMAS.Transactions
       );
+      const cats = readCategoriesSheet();
 
       return jsonResponse_({
         ok: true,
@@ -65,11 +66,14 @@ function doGet(e) {
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
         version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
+        incomeCategories: cats.incomeCategories,
+        billCategories: cats.billCategories,
         counts: {
           incomes: incomes.length,
           bills: bills.length,
           loans: loans.length,
           transactions: transactions.length,
+          categories: cats.incomeCategories.length + cats.billCategories.length,
         },
       });
     }
@@ -82,21 +86,7 @@ function doGet(e) {
         FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
         FINFLOW_CONFIG.SCHEMAS.Transactions
       );
-
-      let savedCategories = [];
-      let savedBillCategories = [];
-      try {
-        const rawCats = getProp(FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES);
-        if (rawCats) savedCategories = JSON.parse(rawCats);
-      } catch (e) {
-        savedCategories = [];
-      }
-      try {
-        const rawBillCats = getProp(FINFLOW_CONFIG.PROP_KEYS.BILL_CATEGORIES);
-        if (rawBillCats) savedBillCategories = JSON.parse(rawBillCats);
-      } catch (e) {
-        savedBillCategories = [];
-      }
+      const cats = readCategoriesSheet();
 
       return jsonResponse_({
         ok: true,
@@ -104,8 +94,8 @@ function doGet(e) {
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
         version: computeFinanceVersion(),
         syncedAt: new Date().toISOString(),
-        incomeCategories: Array.isArray(savedCategories) && savedCategories.length ? savedCategories : undefined,
-        billCategories: Array.isArray(savedBillCategories) && savedBillCategories.length ? savedBillCategories : undefined,
+        incomeCategories: cats.incomeCategories,
+        billCategories: cats.billCategories,
         data: {
           incomes: incomes,
           bills: bills,
@@ -171,16 +161,15 @@ function doPost(e) {
         if (body.config.currencySymbol) {
           setProp(FINFLOW_CONFIG.PROP_KEYS.CURRENCY_SYMBOL, String(body.config.currencySymbol));
         }
-        if (Array.isArray(body.config.incomeCategories) && body.config.incomeCategories.length) {
-          setProp(
-            FINFLOW_CONFIG.PROP_KEYS.INCOME_CATEGORIES,
-            JSON.stringify(body.config.incomeCategories)
-          );
-        }
-        if (Array.isArray(body.config.billCategories) && body.config.billCategories.length) {
-          setProp(
-            FINFLOW_CONFIG.PROP_KEYS.BILL_CATEGORIES,
-            JSON.stringify(body.config.billCategories)
+        const hasIncCats =
+          Array.isArray(body.config.incomeCategories) && body.config.incomeCategories.length > 0;
+        const hasBillCats =
+          Array.isArray(body.config.billCategories) && body.config.billCategories.length > 0;
+        if (hasIncCats || hasBillCats) {
+          const existingCats = readCategoriesSheet();
+          writeCategoriesSheet(
+            hasIncCats ? body.config.incomeCategories : existingCats.incomeCategories,
+            hasBillCats ? body.config.billCategories : existingCats.billCategories
           );
         }
       }
@@ -202,6 +191,32 @@ function doPost(e) {
           transactions.length +
           " transactions to Google Sheets.",
         spreadsheetUrl: sheetInfo.spreadsheetUrl,
+        version: computeFinanceVersion(),
+        syncedAt: syncedAt,
+      });
+    }
+
+    if (action === "saveCategories") {
+      const existingCats = readCategoriesSheet();
+      const nextIncome =
+        Array.isArray(body.incomeCategories) && body.incomeCategories.length > 0
+          ? body.incomeCategories
+          : existingCats.incomeCategories;
+      const nextBill =
+        Array.isArray(body.billCategories) && body.billCategories.length > 0
+          ? body.billCategories
+          : existingCats.billCategories;
+
+      writeCategoriesSheet(nextIncome, nextBill);
+      const syncedAt = new Date().toISOString();
+      setProp(FINFLOW_CONFIG.PROP_KEYS.LAST_SYNCED_AT, syncedAt);
+
+      return jsonResponse_({
+        ok: true,
+        message: "Categories saved to Google Sheets.",
+        spreadsheetUrl: sheetInfo.spreadsheetUrl,
+        incomeCategories: nextIncome,
+        billCategories: nextBill,
         version: computeFinanceVersion(),
         syncedAt: syncedAt,
       });

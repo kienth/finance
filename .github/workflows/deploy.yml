@@ -37,6 +37,7 @@ jobs:
       - name: Build static Next.js export
         env:
           NEXT_PUBLIC_BASE_PATH: ${{ endsWith(github.event.repository.name, '.github.io') && '' || format('/{0}', github.event.repository.name) }}
+          NEXT_PUBLIC_APPS_SCRIPT_URL: ${{ vars.NEXT_PUBLIC_APPS_SCRIPT_URL }}
         run: npm run build
 
       - name: Ensure .nojekyll exists in out/

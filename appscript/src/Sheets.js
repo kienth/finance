@@ -47,6 +47,7 @@ function setupFinanceSheet() {
     FINFLOW_CONFIG.SCHEMAS.Transactions,
     "#334155"
   );
+  ensureCategoriesTab_(ss);
   ensureSummaryTab_(ss);
 
   // Remove default empty Sheet1 if still present and untouched
@@ -244,8 +245,135 @@ function writeSheetRecords(sheetName, columns, records) {
 }
 
 /**
- * Computes a compact SHA-256 fingerprint across all 4 data tabs so clients can
- * detect any manual Sheet edit, deletion, or remote push with a tiny ~70-byte check.
+ * Creates the Categories tab (columns: type, name) and seeds default income & bill categories
+ * if the tab is empty. Anyone who edits this tab in Google Sheets updates the dropdowns for all users.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ */
+function ensureCategoriesTab_(ss) {
+  let sheet = ss.getSheetByName(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+  if (!sheet) {
+    sheet = ss.insertSheet(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+  }
+
+  const headers = FINFLOW_CONFIG.SCHEMAS.Categories;
+  if (sheet.getLastRow() === 0) {
+    const range = sheet.getRange(1, 1, 1, headers.length);
+    range.setValues([headers]);
+    range
+      .setBackground("#7c3aed")
+      .setFontColor("#ffffff")
+      .setFontWeight("bold")
+      .setHorizontalAlignment("left");
+    sheet.setFrozenRows(1);
+    sheet.setRowHeight(1, 30);
+    sheet.setColumnWidth(1, 120);
+    sheet.setColumnWidth(2, 220);
+  }
+
+  if (sheet.getLastRow() <= 1) {
+    const seedRows = [];
+    FINFLOW_CONFIG.DEFAULT_INCOME_CATEGORIES.forEach(function (name) {
+      seedRows.push(["income", name]);
+    });
+    FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.forEach(function (name) {
+      seedRows.push(["bill", name]);
+    });
+    if (seedRows.length > 0) {
+      sheet.getRange(2, 1, seedRows.length, 2).setValues(seedRows);
+    }
+  }
+}
+
+/**
+ * Reads incomeCategories and billCategories directly from the Google Sheet Categories tab.
+ * @returns {{ incomeCategories: string[], billCategories: string[] }}
+ */
+function readCategoriesSheet() {
+  const ss = getFinanceSpreadsheet();
+  ensureCategoriesTab_(ss);
+  const sheet = ss.getSheetByName(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+  if (!sheet || sheet.getLastRow() <= 1) {
+    return {
+      incomeCategories: FINFLOW_CONFIG.DEFAULT_INCOME_CATEGORIES.slice(),
+      billCategories: FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.slice(),
+    };
+  }
+
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+  /** @type {string[]} */
+  const incomeCategories = [];
+  /** @type {string[]} */
+  const billCategories = [];
+  /** @type {Record<string, boolean>} */
+  const seenInc = {};
+  /** @type {Record<string, boolean>} */
+  const seenBill = {};
+
+  for (let i = 0; i < values.length; i++) {
+    const type = String(values[i][0] || "").trim().toLowerCase();
+    const name = String(values[i][1] || "").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+
+    if (type === "income" && !seenInc[key]) {
+      seenInc[key] = true;
+      incomeCategories.push(name);
+    } else if (type === "bill" && !seenBill[key]) {
+      seenBill[key] = true;
+      billCategories.push(name);
+    }
+  }
+
+  return {
+    incomeCategories:
+      incomeCategories.length > 0
+        ? incomeCategories
+        : FINFLOW_CONFIG.DEFAULT_INCOME_CATEGORIES.slice(),
+    billCategories:
+      billCategories.length > 0
+        ? billCategories
+        : FINFLOW_CONFIG.DEFAULT_BILL_CATEGORIES.slice(),
+  };
+}
+
+/**
+ * Writes incomeCategories and billCategories into the Google Sheet Categories tab.
+ * @param {string[]} incomeCategories
+ * @param {string[]} billCategories
+ */
+function writeCategoriesSheet(incomeCategories, billCategories) {
+  const ss = getFinanceSpreadsheet();
+  ensureCategoriesTab_(ss);
+  const sheet = ss.getSheetByName(FINFLOW_CONFIG.SHEETS.CATEGORIES);
+  if (!sheet) return;
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, 2).clearContent();
+  }
+
+  const rows = [];
+  if (Array.isArray(incomeCategories)) {
+    incomeCategories.forEach(function (name) {
+      const cleaned = String(name || "").trim();
+      if (cleaned) rows.push(["income", cleaned]);
+    });
+  }
+  if (Array.isArray(billCategories)) {
+    billCategories.forEach(function (name) {
+      const cleaned = String(name || "").trim();
+      if (cleaned) rows.push(["bill", cleaned]);
+    });
+  }
+
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, 2).setValues(rows);
+  }
+}
+
+/**
+ * Computes a compact SHA-256 fingerprint across all data tabs (including Categories) so clients can
+ * detect any manual Sheet edit, deletion, category change, or remote push with a tiny ~70-byte check.
  * @returns {string}
  */
 function computeFinanceVersion() {
@@ -255,6 +383,7 @@ function computeFinanceVersion() {
     FINFLOW_CONFIG.SHEETS.BILLS,
     FINFLOW_CONFIG.SHEETS.LOANS,
     FINFLOW_CONFIG.SHEETS.TRANSACTIONS,
+    FINFLOW_CONFIG.SHEETS.CATEGORIES,
   ];
 
   const parts = names.map(function (name) {
