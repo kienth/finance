@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Receipt } from "lucide-react";
+import { ArrowDownLeft, CalendarClock, CheckCircle2, Landmark, Plus, Receipt } from "lucide-react";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -18,28 +17,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFinance } from "@/context/finance-context";
 import { todayISO, addMonthsISO } from "@/lib/format";
-import type {
-  ExpenseCategory,
-  Frequency,
-  PaymentAccount,
-} from "@/types/finance";
+import type { Frequency } from "@/types/finance";
 
 export type QuickAddTab = "income" | "expense" | "bill" | "loan";
 
-const EXPENSE_CATEGORIES: ExpenseCategory[] = [
-  "Food & Dining",
-  "Groceries",
-  "Transportation",
-  "Shopping",
-  "Health",
-  "Entertainment",
-  "Travel",
-  "Family & Gifts",
-  "Bills & Utilities",
-  "Other",
-];
-
-const ACCOUNTS: PaymentAccount[] = ["Bank", "Cash", "Credit Card", "E-Wallet", "Savings", "Other"];
+type VisualTab = "income" | "outflow" | "loan";
 
 interface QuickAddDialogProps {
   open: boolean;
@@ -60,6 +42,11 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     addTransaction,
   } = useFinance();
 
+  // Map 4 logical presets into 3 visual tabs: Income | Expense / Bill | Loan
+  const visualTab: VisualTab =
+    tab === "income" ? "income" : tab === "loan" ? "loan" : "outflow";
+  const outflowMode: "paid" | "scheduled" = tab === "expense" ? "paid" : "scheduled";
+
   // Income form state
   const [incCategory, setIncCategory] = useState<string>(incomeCategories[0] ?? "Salary");
   const [incAmount, setIncAmount] = useState("");
@@ -78,18 +65,10 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     setShowNewCatInput(false);
   };
 
-  // Expense form state
-  const [expTitle, setExpTitle] = useState("");
-  const [expCategory, setExpCategory] = useState<ExpenseCategory>("Groceries");
-  const [expAmount, setExpAmount] = useState("");
-  const [expDate, setExpDate] = useState(todayISO());
-  const [expAccount, setExpAccount] = useState<PaymentAccount>("Credit Card");
-  const [expNotes, setExpNotes] = useState("");
-
-  // Bill form state
+  // Unified Expense / Bill form state
   const [billCategory, setBillCategory] = useState<string>(billCategories[0] ?? "Electricity");
   const [billAmount, setBillAmount] = useState("");
-  const [billDueDate, setBillDueDate] = useState(todayISO());
+  const [billDate, setBillDate] = useState(todayISO());
   const [billFreq, setBillFreq] = useState<"once" | "monthly" | "quarterly" | "yearly">("monthly");
   const [billAutoPay, setBillAutoPay] = useState(false);
   const [billNotes, setBillNotes] = useState("");
@@ -143,43 +122,40 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     onOpenChange(false);
   };
 
-  const handleExpenseSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = Number(expAmount);
-    if (!expTitle.trim() || !amount || amount <= 0) return;
-    addTransaction({
-      type: "out",
-      kind: "expense",
-      title: expTitle.trim(),
-      category: expCategory,
-      amount,
-      date: expDate,
-      account: expAccount,
-      notes: expNotes.trim() || undefined,
-    });
-    setExpTitle("");
-    setExpAmount("");
-    setExpNotes("");
-    onOpenChange(false);
-  };
-
-  const handleBillSubmit = (e: React.FormEvent) => {
+  const handleOutflowSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(billAmount);
     const chosenCategory = activeBillCategory;
     if (!amount || amount <= 0) return;
-    addBill({
-      name: chosenCategory,
-      provider: "",
-      category: chosenCategory,
-      amount,
-      dueDate: billDueDate,
-      frequency: billFreq,
-      autoPay: billAutoPay,
-      status: "unpaid",
-      account: "Bank",
-      notes: billNotes.trim() || undefined,
-    });
+
+    if (outflowMode === "paid") {
+      // Paid Now -> logs directly to In/Out Ledger as an expense
+      addTransaction({
+        type: "out",
+        kind: "expense",
+        title: chosenCategory,
+        category: chosenCategory,
+        amount,
+        date: billDate,
+        account: "Bank",
+        notes: billNotes.trim() || undefined,
+      });
+    } else {
+      // Pay Later / Bill -> creates a scheduled bill with due-date reminders
+      addBill({
+        name: chosenCategory,
+        provider: "",
+        category: chosenCategory,
+        amount,
+        dueDate: billDate,
+        frequency: billFreq,
+        autoPay: billAutoPay,
+        status: "unpaid",
+        account: "Bank",
+        notes: billNotes.trim() || undefined,
+      });
+    }
+
     setBillAmount("");
     setBillNotes("");
     onOpenChange(false);
@@ -229,23 +205,28 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
       open={open}
       onOpenChange={onOpenChange}
       title="Record Financial Entry"
-      description="Add an income stream, daily outflow, recurring bill, or loan obligation."
+      description="Add an income, paid expense / scheduled bill, or loan obligation."
     >
-      <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuickAddTab)} className="w-full">
-        <TabsList className="grid w-full grid-cols-4 h-10 p-1">
-          <TabsTrigger value="income" className="gap-1 text-xs sm:text-sm">
+      <Tabs
+        value={visualTab}
+        onValueChange={(v) => {
+          const next = v as VisualTab;
+          if (next === "income") onTabChange("income");
+          else if (next === "loan") onTabChange("loan");
+          else onTabChange(outflowMode === "paid" ? "expense" : "bill");
+        }}
+        className="w-full"
+      >
+        <TabsList className="grid w-full grid-cols-3 h-10 p-1">
+          <TabsTrigger value="income" className="gap-1.5 text-xs sm:text-sm">
             <ArrowDownLeft className="size-3.5 text-emerald-600 hidden xs:inline" />
             Income
           </TabsTrigger>
-          <TabsTrigger value="expense" className="gap-1 text-xs sm:text-sm">
-            <ArrowUpRight className="size-3.5 text-rose-600 hidden xs:inline" />
-            Expense
+          <TabsTrigger value="outflow" className="gap-1.5 text-xs sm:text-sm">
+            <Receipt className="size-3.5 text-rose-600 hidden xs:inline" />
+            Expense / Bill
           </TabsTrigger>
-          <TabsTrigger value="bill" className="gap-1 text-xs sm:text-sm">
-            <Receipt className="size-3.5 text-amber-600 hidden xs:inline" />
-            Bill
-          </TabsTrigger>
-          <TabsTrigger value="loan" className="gap-1 text-xs sm:text-sm">
+          <TabsTrigger value="loan" className="gap-1.5 text-xs sm:text-sm">
             <Landmark className="size-3.5 text-blue-600 hidden xs:inline" />
             Loan
           </TabsTrigger>
@@ -254,7 +235,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
         {/* INCOME */}
         <TabsContent value="income" className="pt-3 animate-view-enter">
           <form onSubmit={handleIncomeSubmit} className="space-y-3">
-            {/* Primary Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -364,109 +344,46 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
           </form>
         </TabsContent>
 
-        {/* EXPENSE */}
-        <TabsContent value="expense" className="pt-3 animate-view-enter">
-          <form onSubmit={handleExpenseSubmit} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="exp-title">Description *</Label>
-              <Input
-                id="exp-title"
-                className="h-10 sm:h-9"
-                placeholder="e.g. Grocery run, Fuel, Coffee"
-                value={expTitle}
-                onChange={(e) => setExpTitle(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="exp-amount">Amount *</Label>
-                <Input
-                  id="exp-amount"
-                  className="h-10 sm:h-9 tabular-nums"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="0.00"
-                  value={expAmount}
-                  onChange={(e) => setExpAmount(e.target.value)}
-                  required
+        {/* UNIFIED EXPENSE / BILL */}
+        <TabsContent value="outflow" className="pt-3 animate-view-enter">
+          <form onSubmit={handleOutflowSubmit} className="space-y-3">
+            {/* Mode Toggle: Paid Now (Expense) vs Pay Later / Recurring Bill */}
+            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/40 p-1">
+              <button
+                type="button"
+                onClick={() => onTabChange("expense")}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2.5 text-xs font-medium transition-all ${
+                  outflowMode === "paid"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <CheckCircle2
+                  className={`size-3.5 ${outflowMode === "paid" ? "text-emerald-600" : ""}`}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select
-                  value={expCategory}
-                  onValueChange={(v) => v && setExpCategory(v as ExpenseCategory)}
-                >
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPENSE_CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="exp-date">Date</Label>
-                <Input
-                  id="exp-date"
-                  className="h-10 sm:h-9"
-                  type="date"
-                  value={expDate}
-                  onChange={(e) => setExpDate(e.target.value)}
-                  required
+                Paid Now (Expense)
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabChange("bill")}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2.5 text-xs font-medium transition-all ${
+                  outflowMode === "scheduled"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <CalendarClock
+                  className={`size-3.5 ${outflowMode === "scheduled" ? "text-amber-600" : ""}`}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Paid From</Label>
-                <Select value={expAccount} onValueChange={(v) => v && setExpAccount(v as PaymentAccount)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNTS.map((a) => (
-                      <SelectItem key={a} value={a}>
-                        {a}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                Pay Later (Bill)
+              </button>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="exp-notes">Notes</Label>
-              <Textarea
-                id="exp-notes"
-                rows={2}
-                placeholder="Optional receipt details..."
-                value={expNotes}
-                onChange={(e) => setExpNotes(e.target.value)}
-              />
-            </div>
-
-            {footerActions("Log Outflow")}
-          </form>
-        </TabsContent>
-
-        {/* BILL */}
-        <TabsContent value="bill" className="pt-3 animate-view-enter">
-          <form onSubmit={handleBillSubmit} className="space-y-3">
-            {/* Primary Bill Category Dropdown + Amount */}
+            {/* Shared Category Dropdown + Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label>Bill Category *</Label>
+                  <Label>Category *</Label>
                   <button
                     type="button"
                     onClick={() => setShowNewBillCatInput((v) => !v)}
@@ -478,7 +395,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 </div>
                 <Select value={activeBillCategory} onValueChange={(v) => v && setBillCategory(v)}>
                   <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue placeholder="Select bill category" />
+                    <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
                     {billCategories.map((c) => (
@@ -491,7 +408,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="bill-amount">Amount Due (₱) *</Label>
+                <Label htmlFor="bill-amount">Amount (₱) *</Label>
                 <Input
                   id="bill-amount"
                   className="h-10 sm:h-9 tabular-nums"
@@ -511,7 +428,7 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               <div className="flex items-center gap-2 rounded-xl border bg-muted/40 p-2">
                 <Input
                   className="h-8 text-xs bg-background"
-                  placeholder="e.g. Meralco, PLDT Fiber, Maynilad, Rent..."
+                  placeholder="e.g. Meralco, PLDT Fiber, Groceries, Grab..."
                   value={newBillCatDraft}
                   onChange={(e) => setNewBillCatDraft(e.target.value)}
                   onKeyDown={(e) => {
@@ -532,59 +449,89 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="bill-due">Due Date *</Label>
-                <Input
-                  id="bill-due"
-                  className="h-10 sm:h-9"
-                  type="date"
-                  value={billDueDate}
-                  onChange={(e) => setBillDueDate(e.target.value)}
-                  required
-                />
+            {outflowMode === "paid" ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="bill-date">Date Paid *</Label>
+                  <Input
+                    id="bill-date"
+                    className="h-10 sm:h-9"
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="bill-notes">Notes</Label>
+                  <Input
+                    id="bill-notes"
+                    className="h-10 sm:h-9"
+                    placeholder="Optional notes..."
+                    value={billNotes}
+                    onChange={(e) => setBillNotes(e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label>Recurrence</Label>
-                <Select
-                  value={billFreq}
-                  onValueChange={(v) =>
-                    v && setBillFreq(v as "once" | "monthly" | "quarterly" | "yearly")
-                  }
-                >
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="monthly">Monthly</SelectItem>
-                    <SelectItem value="quarterly">Quarterly</SelectItem>
-                    <SelectItem value="yearly">Yearly</SelectItem>
-                    <SelectItem value="once">One-time</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bill-due">Due Date *</Label>
+                    <Input
+                      id="bill-due"
+                      className="h-10 sm:h-9"
+                      type="date"
+                      value={billDate}
+                      onChange={(e) => setBillDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Recurrence</Label>
+                    <Select
+                      value={billFreq}
+                      onValueChange={(v) =>
+                        v && setBillFreq(v as "once" | "monthly" | "quarterly" | "yearly")
+                      }
+                    >
+                      <SelectTrigger className="w-full h-10 sm:h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                        <SelectItem value="quarterly">Quarterly</SelectItem>
+                        <SelectItem value="yearly">Yearly</SelectItem>
+                        <SelectItem value="once">One-time</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3.5 py-2.5">
-              <div>
-                <p className="text-sm font-medium">Auto-Pay Enabled</p>
-                <p className="text-xs text-muted-foreground">Mark if this bill drafts automatically</p>
-              </div>
-              <Switch checked={billAutoPay} onCheckedChange={setBillAutoPay} />
-            </div>
+                <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3.5 py-2.5">
+                  <div>
+                    <p className="text-sm font-medium">Auto-Pay Enabled</p>
+                    <p className="text-xs text-muted-foreground">
+                      Mark if this bill drafts automatically
+                    </p>
+                  </div>
+                  <Switch checked={billAutoPay} onCheckedChange={setBillAutoPay} />
+                </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="bill-notes">Notes</Label>
-              <Input
-                id="bill-notes"
-                className="h-10 sm:h-9"
-                placeholder="Optional notes..."
-                value={billNotes}
-                onChange={(e) => setBillNotes(e.target.value)}
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="bill-notes">Notes</Label>
+                  <Input
+                    id="bill-notes"
+                    className="h-10 sm:h-9"
+                    placeholder="Optional notes..."
+                    value={billNotes}
+                    onChange={(e) => setBillNotes(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
 
-            {footerActions("Save Bill")}
+            {footerActions(outflowMode === "paid" ? "Log Expense" : "Save Scheduled Bill")}
           </form>
         </TabsContent>
 

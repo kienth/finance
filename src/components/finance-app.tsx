@@ -56,7 +56,7 @@ const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ class
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "transactions", label: "In / Out Ledger", icon: ArrowLeftRight },
   { id: "incomes", label: "Incomes", icon: TrendingUp },
-  { id: "bills", label: "Bills", icon: Receipt },
+  { id: "bills", label: "Bills & Expenses", icon: Receipt },
   { id: "loans", label: "Loans", icon: Landmark },
   { id: "due-dates", label: "Due Dates", icon: CalendarClock },
   { id: "settings", label: "Settings & Sync", icon: Settings },
@@ -478,6 +478,7 @@ export function FinanceApp() {
               {activeView === "bills" && (
                 <BillsView
                   onAddBill={() => openQuickAdd("bill")}
+                  onAddExpense={() => openQuickAdd("expense")}
                   onPayBill={setPayingBill}
                   onEditBill={setEditingBill}
                 />

@@ -3,7 +3,9 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
+  ArrowUpRight,
   BarChart3,
+  CalendarClock,
   CheckCircle2,
   CreditCard,
   Download,
@@ -13,7 +15,6 @@ import {
   Tag,
   Trash2,
   X,
-  Zap,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,7 @@ import {
   formatCurrency,
   formatShortDate,
   getDueUrgency,
+  getMonthKey,
   monthlyEquivalent,
   todayISO,
 } from "@/lib/format";
@@ -59,34 +61,44 @@ const BILL_COLORS = [
 
 const billBarConfig = {
   total: {
-    label: "Total Bills",
+    label: "Total",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig;
 
 interface BillsViewProps {
   onAddBill: () => void;
+  onAddExpense: () => void;
   onPayBill: (bill: BillItem) => void;
   onEditBill: (bill: BillItem) => void;
 }
 
-export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) {
+export function BillsView({ onAddBill, onAddExpense, onPayBill, onEditBill }: BillsViewProps) {
   const {
     state,
     billCategories,
     deleteBill,
+    deleteTransaction,
     addBillCategory,
     deleteBillCategory,
     exportBillReportCSV,
   } = useFinance();
   const { currency, reminderDays } = state.settings;
-  const [filter, setFilter] = useState<"all" | "unpaid" | "urgent" | "paid">("all");
+  const [sectionTab, setSectionTab] = useState<"scheduled" | "urgent" | "paid">("scheduled");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [manageCatsOpen, setManageCatsOpen] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState("");
   const today = todayISO();
+  const currentMonth = getMonthKey(today);
 
-  const enriched = useMemo(() => {
+  // Paid expenses + paid bill transactions (excluding loan payments)
+  const paidOutflows = useMemo(() => {
+    return [...state.transactions]
+      .filter((tx) => tx.type === "out" && tx.kind !== "loan_payment")
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  }, [state.transactions]);
+
+  const enrichedBills = useMemo(() => {
     return state.bills
       .map((bill) => {
         const daysUntilDue = daysBetweenISO(today, bill.dueDate);
@@ -99,28 +111,44 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
       });
   }, [state.bills, today, reminderDays]);
 
-  // Per-Category Bills Report
+  // Combined Category Report across Scheduled Unpaid Bills + Paid Expenses/Bills
   const categoryReport = useMemo(() => {
     const map = new Map<
       string,
-      { category: string; count: number; unpaid: number; monthly: number; total: number }
+      { category: string; count: number; unpaid: number; paid: number; total: number }
     >();
     let grandTotal = 0;
 
     for (const bill of state.bills) {
+      if (bill.status !== "unpaid") continue;
       const cur = map.get(bill.category) ?? {
         category: bill.category,
         count: 0,
         unpaid: 0,
-        monthly: 0,
+        paid: 0,
         total: 0,
       };
       cur.count += 1;
-      if (bill.status === "unpaid") cur.unpaid += bill.amount;
-      cur.monthly += monthlyEquivalent(bill.amount, bill.frequency);
+      cur.unpaid += bill.amount;
       cur.total += bill.amount;
       grandTotal += bill.amount;
       map.set(bill.category, cur);
+    }
+
+    for (const tx of paidOutflows) {
+      const cat = tx.kind === "bill_payment" ? tx.title : tx.category;
+      const cur = map.get(cat) ?? {
+        category: cat,
+        count: 0,
+        unpaid: 0,
+        paid: 0,
+        total: 0,
+      };
+      cur.count += 1;
+      cur.paid += tx.amount;
+      cur.total += tx.amount;
+      grandTotal += tx.amount;
+      map.set(cat, cur);
     }
 
     const rows = Array.from(map.values())
@@ -131,39 +159,49 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
       .sort((a, b) => b.total - a.total);
 
     return { rows, grandTotal };
-  }, [state.bills]);
+  }, [state.bills, paidOutflows]);
 
-  const categoryScoped = useMemo(() => {
-    if (categoryFilter === "all") return enriched;
-    return enriched.filter(({ bill }) => bill.category === categoryFilter);
-  }, [enriched, categoryFilter]);
-
-  const filtered = useMemo(() => {
-    return categoryScoped.filter(({ bill, urgency }) => {
-      if (filter === "unpaid") return bill.status === "unpaid";
-      if (filter === "paid") return bill.status === "paid";
-      if (filter === "urgent") {
-        return bill.status === "unpaid" && (urgency === "overdue" || urgency === "today" || urgency === "soon");
+  const scopedBills = useMemo(() => {
+    return enrichedBills.filter(({ bill, urgency }) => {
+      if (categoryFilter !== "all" && bill.category !== categoryFilter) return false;
+      if (sectionTab === "urgent") {
+        return (
+          bill.status === "unpaid" &&
+          (urgency === "overdue" || urgency === "today" || urgency === "soon")
+        );
       }
-      return true;
+      return bill.status === "unpaid";
     });
-  }, [categoryScoped, filter]);
+  }, [enrichedBills, categoryFilter, sectionTab]);
+
+  const scopedPaidOutflows = useMemo(() => {
+    if (categoryFilter === "all") return paidOutflows;
+    return paidOutflows.filter((tx) => {
+      const cat = tx.kind === "bill_payment" ? tx.title : tx.category;
+      return cat === categoryFilter || tx.category === categoryFilter;
+    });
+  }, [paidOutflows, categoryFilter]);
 
   const stats = useMemo(() => {
-    const bills = categoryScoped.map((x) => x.bill);
-    const unpaid = bills.filter((b) => b.status === "unpaid");
-    const unpaidTotal = unpaid.reduce((s, b) => s + b.amount, 0);
-    const urgentCount = categoryScoped.filter(
-      ({ bill, urgency }) =>
-        bill.status === "unpaid" && (urgency === "overdue" || urgency === "today" || urgency === "soon")
+    const unpaidBills = enrichedBills.filter(({ bill }) => {
+      if (bill.status !== "unpaid") return false;
+      if (categoryFilter !== "all" && bill.category !== categoryFilter) return false;
+      return true;
+    });
+    const unpaidTotal = unpaidBills.reduce((s, x) => s + x.bill.amount, 0);
+    const urgentCount = unpaidBills.filter(
+      ({ urgency }) => urgency === "overdue" || urgency === "today" || urgency === "soon"
     ).length;
-    const estMonthly = bills.reduce(
-      (s, b) => s + monthlyEquivalent(b.amount, b.frequency),
+    const estMonthlyBills = unpaidBills.reduce(
+      (s, x) => s + monthlyEquivalent(x.bill.amount, x.bill.frequency),
       0
     );
-    const autoPayCount = bills.filter((b) => b.autoPay).length;
-    return { unpaidTotal, urgentCount, estMonthly, autoPayCount, count: bills.length };
-  }, [categoryScoped]);
+    const paidThisMonth = scopedPaidOutflows
+      .filter((tx) => getMonthKey(tx.date) === currentMonth)
+      .reduce((s, tx) => s + tx.amount, 0);
+
+    return { unpaidTotal, urgentCount, estMonthlyBills, paidThisMonth };
+  }, [enrichedBills, categoryFilter, scopedPaidOutflows, currentMonth]);
 
   const handleAddCustomCategory = (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,11 +213,12 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Bills & Category Report</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Bills & Expenses</h2>
           <p className="text-sm text-muted-foreground">
-            Select bill categories without typing, track due dates, and inspect spending per category.
+            Track scheduled bills with due-date reminders alongside paid everyday expenses using one shared category list.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -192,17 +231,21 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
             size="sm"
             onClick={() =>
               exportBillReportCSV(
-                filtered.map((x) => x.bill),
-                categoryFilter === "all" ? filter : categoryFilter.toLowerCase().replace(/\s+/g, "-")
+                scopedBills.map((x) => x.bill),
+                categoryFilter === "all" ? sectionTab : categoryFilter.toLowerCase().replace(/\s+/g, "-")
               )
             }
           >
             <Download className="size-4" />
-            Export Report
+            Export
+          </Button>
+          <Button variant="outline" size="sm" onClick={onAddExpense}>
+            <CheckCircle2 className="size-4 text-emerald-600" />
+            Paid Expense
           </Button>
           <Button size="sm" onClick={onAddBill}>
             <Plus className="size-4" />
-            Add Bill
+            Schedule Bill
           </Button>
         </div>
       </div>
@@ -216,7 +259,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
             variant={categoryFilter === "all" ? "default" : "outline"}
             onClick={() => setCategoryFilter("all")}
           >
-            All Categories ({state.bills.length})
+            All Categories
           </Button>
           {categoryReport.rows.map((row) => (
             <Button
@@ -238,8 +281,20 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Card className="card-interactive">
           <CardHeader className="pb-2">
-            <CardDescription>
-              Unpaid {categoryFilter !== "all" ? `(${categoryFilter})` : "Total"}
+            <CardDescription className="flex items-center gap-1.5">
+              <CheckCircle2 className="size-3.5 text-emerald-600" />
+              Paid This Month
+            </CardDescription>
+            <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums">
+              {formatCurrency(stats.paidThisMonth, currency)}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="card-interactive">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-1.5">
+              <CalendarClock className="size-3.5 text-amber-600" />
+              Unpaid Scheduled
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums">
               {formatCurrency(stats.unpaidTotal, currency)}
@@ -259,36 +314,25 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
         </Card>
         <Card className="card-interactive">
           <CardHeader className="pb-2">
-            <CardDescription>Monthly Avg</CardDescription>
+            <CardDescription>Monthly Bills Avg</CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums">
-              {formatCurrency(stats.estMonthly, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="card-interactive">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <Zap className="size-3.5 text-emerald-600" />
-              Auto-Pay
-            </CardDescription>
-            <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums">
-              {stats.autoPayCount} / {stats.count}
+              {formatCurrency(stats.estMonthlyBills, currency)}
             </CardTitle>
           </CardHeader>
         </Card>
       </div>
 
-      {/* Bills Report by Category */}
+      {/* Combined Bills & Expenses Report by Category */}
       {categoryReport.rows.length > 0 && (
         <Card className="card-interactive">
           <CardHeader className="pb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
                 <BarChart3 className="size-4 text-primary" />
-                Bills Report by Category
+                Bills & Expenses Report by Category
               </CardTitle>
               <CardDescription>
-                Tap any category to filter the bill schedule below · Scheduled Total:{" "}
+                Tap any category to filter below · Combined Total:{" "}
                 <strong className="text-foreground tabular-nums">
                   {formatCurrency(categoryReport.grandTotal, currency)}
                 </strong>
@@ -308,7 +352,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
               className="h-[200px] sm:h-[225px] w-full aspect-auto"
             >
               <BarChart
-                data={categoryReport.rows}
+                data={categoryReport.rows.slice(0, 8)}
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
               >
                 <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -334,7 +378,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                   }
                 />
                 <Bar dataKey="total" radius={[6, 6, 0, 0]} maxBarSize={42}>
-                  {categoryReport.rows.map((row, idx) => (
+                  {categoryReport.rows.slice(0, 8).map((row, idx) => (
                     <Cell
                       key={row.category}
                       fill={BILL_COLORS[idx % BILL_COLORS.length]}
@@ -345,7 +389,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
               </BarChart>
             </ChartContainer>
 
-            {/* Mobile Category Breakdown Cards */}
+            {/* Mobile Category Breakdown */}
             <div className="space-y-2.5 md:hidden">
               {categoryReport.rows.map((row, idx) => {
                 const color = BILL_COLORS[idx % BILL_COLORS.length];
@@ -380,8 +424,8 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                       />
                     </div>
                     <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+                      <span>Paid: {formatCurrency(row.paid, currency)}</span>
                       <span>Unpaid: {formatCurrency(row.unpaid, currency)}</span>
-                      <span>Monthly: {formatCurrency(row.monthly, currency)}</span>
                       <span className="font-semibold text-foreground">{row.pct}%</span>
                     </div>
                   </button>
@@ -389,15 +433,15 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
               })}
             </div>
 
-            {/* Desktop Category Breakdown Table */}
+            {/* Desktop Category Breakdown */}
             <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Bills</TableHead>
-                    <TableHead className="text-right">Unpaid</TableHead>
-                    <TableHead className="text-right">Monthly Avg</TableHead>
+                    <TableHead className="text-right">Entries</TableHead>
+                    <TableHead className="text-right">Paid</TableHead>
+                    <TableHead className="text-right">Unpaid Bills</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                     <TableHead className="w-40">Share</TableHead>
                   </TableRow>
@@ -426,11 +470,11 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                         <TableCell className="text-right tabular-nums text-muted-foreground">
                           {row.count}
                         </TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground">
+                          {formatCurrency(row.paid, currency)}
+                        </TableCell>
                         <TableCell className="text-right tabular-nums text-rose-600 dark:text-rose-400 font-medium">
                           {formatCurrency(row.unpaid, currency)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {formatCurrency(row.monthly, currency)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums font-bold">
                           {formatCurrency(row.total, currency)}
@@ -458,42 +502,133 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
         </Card>
       )}
 
-      {/* Bill Schedule */}
+      {/* Unified Schedule & Paid Expenses Card */}
       <Card>
         <CardHeader className="pb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">
-              {categoryFilter === "all"
-                ? `Bill Schedule (${filtered.length})`
-                : `${categoryFilter} Bills (${filtered.length})`}
+              {sectionTab === "paid"
+                ? `Paid Expenses & Bills (${scopedPaidOutflows.length})`
+                : sectionTab === "urgent"
+                ? `Due Soon Bills (${scopedBills.length})`
+                : `Scheduled Bills (${scopedBills.length})`}
             </CardTitle>
             <CardDescription>
-              Clicking &ldquo;Pay Bill&rdquo; records an outflow and advances recurring bills to the next cycle.
+              {sectionTab === "paid"
+                ? "Completed expenses and paid bills recorded in your cash flow."
+                : 'Clicking "Pay Bill" logs the payment to Paid History and advances recurring due dates.'}
             </CardDescription>
           </div>
-          <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)} className="w-full sm:w-auto">
-            <TabsList className="grid grid-cols-4 w-full sm:inline-flex sm:w-auto">
-              <TabsTrigger value="all">All</TabsTrigger>
-              <TabsTrigger value="unpaid">Unpaid</TabsTrigger>
+          <Tabs
+            value={sectionTab}
+            onValueChange={(v) => setSectionTab(v as typeof sectionTab)}
+            className="w-full sm:w-auto"
+          >
+            <TabsList className="grid grid-cols-3 w-full sm:inline-flex sm:w-auto">
+              <TabsTrigger value="scheduled">Scheduled</TabsTrigger>
               <TabsTrigger value="urgent">Due Soon</TabsTrigger>
-              <TabsTrigger value="paid">Paid</TabsTrigger>
+              <TabsTrigger value="paid">Paid History</TabsTrigger>
             </TabsList>
           </Tabs>
         </CardHeader>
+
         <CardContent>
-          {filtered.length === 0 ? (
+          {sectionTab === "paid" ? (
+            scopedPaidOutflows.length === 0 ? (
+              <div className="py-12 text-center text-sm text-muted-foreground">
+                No paid expenses or bill payments yet.
+              </div>
+            ) : (
+              <>
+                {/* Mobile Paid Cards */}
+                <div className="space-y-2.5 md:hidden">
+                  {scopedPaidOutflows.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3.5"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                          <ArrowUpRight className="size-4" />
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-sm truncate">{tx.title}</div>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {formatShortDate(tx.date)}
+                            {tx.notes ? ` · ${tx.notes}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="font-bold text-sm text-rose-600 dark:text-rose-400 tabular-nums">
+                          -{formatCurrency(tx.amount, currency)}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => deleteTransaction(tx.id)}
+                          aria-label="Delete expense"
+                        >
+                          <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Paid Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date Paid</TableHead>
+                        <TableHead>Category / Bill</TableHead>
+                        <TableHead>Notes</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead className="w-10" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {scopedPaidOutflows.map((tx) => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                            {formatShortDate(tx.date)}
+                          </TableCell>
+                          <TableCell className="font-medium">{tx.title}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
+                            {tx.notes || "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap tabular-nums">
+                            -{formatCurrency(tx.amount, currency)}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => deleteTransaction(tx.id)}
+                              aria-label="Delete expense"
+                            >
+                              <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )
+          ) : scopedBills.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
-              No bills found for this filter.
+              No scheduled bills match this filter.
             </div>
           ) : (
             <>
-              {/* Mobile Cards (< md) */}
+              {/* Mobile Scheduled Bill Cards */}
               <div className="space-y-3 md:hidden">
-                {filtered.map(({ bill, daysUntilDue, urgency }) => {
+                {scopedBills.map(({ bill, daysUntilDue, urgency }) => {
                   const borderAccent =
-                    bill.status === "paid"
-                      ? "border-l-emerald-500"
-                      : urgency === "overdue"
+                    urgency === "overdue"
                       ? "border-l-destructive"
                       : urgency === "today"
                       ? "border-l-amber-500"
@@ -527,26 +662,17 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        {bill.status === "paid" ? (
-                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
-                            <CheckCircle2 className="size-3 mr-1" />
-                            Paid
-                          </Badge>
-                        ) : (
-                          <UrgencyBadge urgency={urgency} daysUntilDue={daysUntilDue} />
-                        )}
+                        <UrgencyBadge urgency={urgency} daysUntilDue={daysUntilDue} />
                         <span className="text-muted-foreground tabular-nums">
                           Due {formatShortDate(bill.dueDate)} · <span className="capitalize">{bill.frequency}</span>
                         </span>
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                        {bill.status === "unpaid" && (
-                          <Button size="xs" className="mr-auto h-8 px-3" onClick={() => onPayBill(bill)}>
-                            <CreditCard className="size-3.5" />
-                            Pay Bill
-                          </Button>
-                        )}
+                        <Button size="xs" className="mr-auto h-8 px-3" onClick={() => onPayBill(bill)}>
+                          <CreditCard className="size-3.5" />
+                          Pay Bill
+                        </Button>
                         <Button
                           variant="outline"
                           size="icon-xs"
@@ -571,12 +697,12 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                 })}
               </div>
 
-              {/* Desktop Table (>= md) */}
+              {/* Desktop Scheduled Bills Table */}
               <div className="hidden md:block overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Bill Category</TableHead>
+                      <TableHead>Category</TableHead>
                       <TableHead>Due Date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Cycle</TableHead>
@@ -585,7 +711,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.map(({ bill, daysUntilDue, urgency }) => (
+                    {scopedBills.map(({ bill, daysUntilDue, urgency }) => (
                       <TableRow key={bill.id}>
                         <TableCell>
                           <div className="flex items-center gap-2 font-medium">
@@ -606,14 +732,7 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                           {formatShortDate(bill.dueDate)}
                         </TableCell>
                         <TableCell>
-                          {bill.status === "paid" ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
-                              <CheckCircle2 className="size-3 mr-1" />
-                              Paid
-                            </Badge>
-                          ) : (
-                            <UrgencyBadge urgency={urgency} daysUntilDue={daysUntilDue} />
-                          )}
+                          <UrgencyBadge urgency={urgency} daysUntilDue={daysUntilDue} />
                         </TableCell>
                         <TableCell className="capitalize text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
@@ -626,12 +745,10 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
-                            {bill.status === "unpaid" && (
-                              <Button size="xs" onClick={() => onPayBill(bill)}>
-                                <CreditCard className="size-3" />
-                                Pay Bill
-                              </Button>
-                            )}
+                            <Button size="xs" onClick={() => onPayBill(bill)}>
+                              <CreditCard className="size-3" />
+                              Pay Bill
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon-xs"
@@ -660,19 +777,19 @@ export function BillsView({ onAddBill, onPayBill, onEditBill }: BillsViewProps) 
         </CardContent>
       </Card>
 
-      {/* Manage Bill Categories Modal */}
+      {/* Manage Shared Bills & Expenses Categories Modal */}
       <ResponsiveModal
         open={manageCatsOpen}
         onOpenChange={setManageCatsOpen}
-        title="Manage Bill Categories"
-        description="Add your own recurring billers or categories (e.g. Meralco, PLDT Fiber, Condo Dues) so you can select them without typing."
+        title="Manage Expense & Bill Categories"
+        description="Shared across both Paid Expenses and Scheduled Bills, and saved directly in your Google Sheet Categories tab."
         className="sm:max-w-md"
       >
         <div className="space-y-4">
           <form onSubmit={handleAddCustomCategory} className="flex gap-2">
             <Input
               className="h-10 sm:h-9"
-              placeholder="New bill category name..."
+              placeholder="e.g. Meralco, PLDT, Groceries, Grab..."
               value={newCategoryInput}
               onChange={(e) => setNewCategoryInput(e.target.value)}
             />
