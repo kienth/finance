@@ -4,8 +4,8 @@ import React, { useMemo, useState } from "react";
 import {
   BarChart3,
   CheckCircle2,
-  Clock,
   Download,
+  Hash,
   Pencil,
   Plus,
   Repeat,
@@ -76,7 +76,6 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
   const {
     state,
     incomeCategories,
-    markIncomeReceived,
     deleteIncome,
     addIncomeCategory,
     deleteIncomeCategory,
@@ -112,23 +111,16 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
 
   // Per-Category Income Report
   const categoryReport = useMemo(() => {
-    const map = new Map<
-      string,
-      { category: string; count: number; received: number; expected: number; total: number }
-    >();
+    const map = new Map<string, { category: string; count: number; total: number }>();
     let grandTotal = 0;
 
     for (const inc of monthFilteredIncomes) {
       const cur = map.get(inc.category) ?? {
         category: inc.category,
         count: 0,
-        received: 0,
-        expected: 0,
         total: 0,
       };
       cur.count += 1;
-      if (inc.status === "received") cur.received += inc.amount;
-      else cur.expected += inc.amount;
       cur.total += inc.amount;
       grandTotal += inc.amount;
       map.set(inc.category, cur);
@@ -145,17 +137,12 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
   }, [monthFilteredIncomes]);
 
   const stats = useMemo(() => {
-    const received = filteredIncomes
-      .filter((i) => i.status === "received")
-      .reduce((s, i) => s + i.amount, 0);
-    const expected = filteredIncomes
-      .filter((i) => i.status === "expected")
-      .reduce((s, i) => s + i.amount, 0);
+    const total = filteredIncomes.reduce((s, i) => s + i.amount, 0);
     const estMonthly = filteredIncomes.reduce(
       (s, i) => s + monthlyEquivalent(i.amount, i.frequency),
       0
     );
-    return { received, expected, estMonthly };
+    return { total, count: filteredIncomes.length, estMonthly };
   }, [filteredIncomes]);
 
   const handleAddCustomCategory = (e: React.FormEvent) => {
@@ -248,22 +235,10 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-              Received {categoryFilter !== "all" ? `(${categoryFilter})` : ""}
+              Total Income {categoryFilter !== "all" ? `(${categoryFilter})` : ""}
             </CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {formatCurrency(stats.received, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-
-        <Card className="card-interactive">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <Clock className="size-4 text-amber-600 dark:text-amber-400" />
-              Expected / Pending
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold tabular-nums">
-              {formatCurrency(stats.expected, currency)}
+              {formatCurrency(stats.total, currency)}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -276,6 +251,18 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
             </CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums">
               {formatCurrency(stats.estMonthly, currency)}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card className="card-interactive">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-1.5">
+              <Hash className="size-4 text-muted-foreground" />
+              Income Entries
+            </CardDescription>
+            <CardTitle className="text-2xl font-bold tabular-nums">
+              {stats.count}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -384,9 +371,8 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                       />
                     </div>
                     <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
-                      <span>Received: {formatCurrency(row.received, currency)}</span>
-                      <span>Expected: {formatCurrency(row.expected, currency)}</span>
-                      <span className="font-semibold text-foreground">{row.pct}%</span>
+                      <span>{row.count} {row.count === 1 ? "entry" : "entries"}</span>
+                      <span className="font-semibold text-foreground">{row.pct}% share</span>
                     </div>
                   </button>
                 );
@@ -399,10 +385,8 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                   <TableRow>
                     <TableHead>Category</TableHead>
                     <TableHead className="text-right">Entries</TableHead>
-                    <TableHead className="text-right">Received</TableHead>
-                    <TableHead className="text-right">Expected</TableHead>
                     <TableHead className="text-right">Total</TableHead>
-                    <TableHead className="w-40">Share</TableHead>
+                    <TableHead className="w-44">Share</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -429,13 +413,7 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                         <TableCell className="text-right tabular-nums text-muted-foreground">
                           {row.count}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">
-                          {formatCurrency(row.received, currency)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {formatCurrency(row.expected, currency)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums font-bold">
+                        <TableCell className="text-right tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
                           {formatCurrency(row.total, currency)}
                         </TableCell>
                         <TableCell>
@@ -470,7 +448,7 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
               : `${categoryFilter} Entries (${filteredIncomes.length})`}
           </CardTitle>
           <CardDescription>
-            Mark expected income as received to automatically log it into your In/Out cash flow ledger.
+            Every saved income entry is automatically logged into your In/Out cash flow ledger.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -485,64 +463,46 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                 {filteredIncomes.map((inc) => (
                   <div
                     key={inc.id}
-                    className="rounded-xl border border-l-[3px] border-l-emerald-500 bg-card p-3.5 space-y-3"
+                    className="rounded-xl border border-l-[3px] border-l-emerald-500 bg-card p-3.5 space-y-2.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-sm truncate">{inc.name}</div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {inc.source} · {inc.account}
-                        </div>
+                        <div className="font-semibold text-sm truncate">{inc.category}</div>
+                        {inc.notes && (
+                          <div className="text-xs text-muted-foreground truncate">
+                            {inc.notes}
+                          </div>
+                        )}
                       </div>
                       <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
                         +{formatCurrency(inc.amount, currency)}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <Badge variant="outline">{inc.category}</Badge>
-                      {inc.status === "received" ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
-                          Received
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25">
-                          Expected
-                        </Badge>
-                      )}
-                      <span className="text-muted-foreground capitalize ml-auto tabular-nums">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t text-xs">
+                      <span className="text-muted-foreground capitalize tabular-nums">
                         {inc.frequency} · {formatShortDate(inc.receivedDate)}
                       </span>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                      {inc.status === "expected" && (
+                      <div className="inline-flex items-center gap-1">
                         <Button
-                          size="xs"
-                          className="mr-auto h-8"
-                          onClick={() => markIncomeReceived(inc.id)}
+                          variant="outline"
+                          size="icon-xs"
+                          className="size-8"
+                          onClick={() => onEditIncome(inc)}
+                          aria-label="Edit income"
                         >
-                          Mark Received
+                          <Pencil className="size-3.5" />
                         </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="icon-xs"
-                        className="size-8"
-                        onClick={() => onEditIncome(inc)}
-                        aria-label="Edit income"
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-8"
-                        onClick={() => deleteIncome(inc.id)}
-                        aria-label="Delete income"
-                      >
-                        <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
-                      </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-8"
+                          onClick={() => deleteIncome(inc.id)}
+                          aria-label="Delete income"
+                        >
+                          <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -553,11 +513,9 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name & Source</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Cadence</TableHead>
+                      <TableHead>Income Category</TableHead>
+                      <TableHead>Frequency</TableHead>
                       <TableHead>Date</TableHead>
-                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -566,13 +524,12 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                     {filteredIncomes.map((inc) => (
                       <TableRow key={inc.id}>
                         <TableCell>
-                          <div className="font-medium">{inc.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {inc.source} · {inc.account}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{inc.category}</Badge>
+                          <div className="font-medium">{inc.category}</div>
+                          {inc.notes && (
+                            <div className="text-xs text-muted-foreground line-clamp-1">
+                              {inc.notes}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="capitalize text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
@@ -583,31 +540,11 @@ export function IncomesView({ onAddIncome, onEditIncome }: IncomesViewProps) {
                         <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
                           {formatShortDate(inc.receivedDate)}
                         </TableCell>
-                        <TableCell>
-                          {inc.status === "received" ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
-                              Received
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25">
-                              Expected
-                            </Badge>
-                          )}
-                        </TableCell>
                         <TableCell className="text-right font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
                           +{formatCurrency(inc.amount, currency)}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
-                            {inc.status === "expected" && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                onClick={() => markIncomeReceived(inc.id)}
-                              >
-                                Mark Received
-                              </Button>
-                            )}
                             <Button
                               variant="ghost"
                               size="icon-xs"

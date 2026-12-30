@@ -61,14 +61,10 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
   } = useFinance();
 
   // Income form state
-  const [incName, setIncName] = useState("");
-  const [incSource, setIncSource] = useState("");
   const [incCategory, setIncCategory] = useState<string>(incomeCategories[0] ?? "Salary");
   const [incAmount, setIncAmount] = useState("");
   const [incFreq, setIncFreq] = useState<Frequency>("monthly");
   const [incDate, setIncDate] = useState(todayISO());
-  const [incStatus, setIncStatus] = useState<"received" | "expected">("received");
-  const [incAccount, setIncAccount] = useState<PaymentAccount>("Bank");
   const [incNotes, setIncNotes] = useState("");
   const [showNewCatInput, setShowNewCatInput] = useState(false);
   const [newCatDraft, setNewCatDraft] = useState("");
@@ -131,19 +127,17 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
     const chosenCategory = activeIncCategory;
     if (!amount || amount <= 0) return;
     addIncome({
-      name: incName.trim() || chosenCategory,
-      source: incSource.trim() || chosenCategory,
+      name: chosenCategory,
+      source: "",
       category: chosenCategory,
       amount,
       frequency: incFreq,
       receivedDate: incDate,
       nextExpectedDate: incFreq !== "once" ? addMonthsISO(incDate, 1) : undefined,
-      status: incStatus,
-      account: incAccount,
+      status: "received",
+      account: "Bank",
       notes: incNotes.trim() || undefined,
     });
-    setIncName("");
-    setIncSource("");
     setIncAmount("");
     setIncNotes("");
     onOpenChange(false);
@@ -327,29 +321,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="inc-name">Label (Optional — defaults to category)</Label>
-                <Input
-                  id="inc-name"
-                  className="h-10 sm:h-9"
-                  placeholder={`Defaults to "${activeIncCategory}"`}
-                  value={incName}
-                  onChange={(e) => setIncName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="inc-source">Source / Payer (Optional)</Label>
-                <Input
-                  id="inc-source"
-                  className="h-10 sm:h-9"
-                  placeholder="e.g. Employer, Client"
-                  value={incSource}
-                  onChange={(e) => setIncSource(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
                 <Label>Frequency</Label>
                 <Select value={incFreq} onValueChange={(v) => v && setIncFreq(v as Frequency)}>
                   <SelectTrigger className="w-full h-10 sm:h-9">
@@ -366,21 +337,6 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Status</Label>
-                <Select
-                  value={incStatus}
-                  onValueChange={(v) => v && setIncStatus(v as "received" | "expected")}
-                >
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="received">Received</SelectItem>
-                    <SelectItem value="expected">Expected</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5 col-span-2 sm:col-span-1">
                 <Label htmlFor="inc-date">Date</Label>
                 <Input
                   id="inc-date"
@@ -393,32 +349,15 @@ export function QuickAddDialog({ open, onOpenChange, tab, onTabChange }: QuickAd
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Deposit Account</Label>
-                <Select value={incAccount} onValueChange={(v) => v && setIncAccount(v as PaymentAccount)}>
-                  <SelectTrigger className="w-full h-10 sm:h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNTS.map((a) => (
-                      <SelectItem key={a} value={a}>
-                        {a}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="inc-notes">Notes</Label>
-                <Input
-                  id="inc-notes"
-                  className="h-10 sm:h-9"
-                  placeholder="Optional memo..."
-                  value={incNotes}
-                  onChange={(e) => setIncNotes(e.target.value)}
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inc-notes">Notes</Label>
+              <Input
+                id="inc-notes"
+                className="h-10 sm:h-9"
+                placeholder="Optional notes..."
+                value={incNotes}
+                onChange={(e) => setIncNotes(e.target.value)}
+              />
             </div>
 
             {footerActions("Save Income")}

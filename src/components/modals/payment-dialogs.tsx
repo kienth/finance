@@ -444,10 +444,9 @@ export function EditLoanDialog({ loan, onClose }: { loan: LoanItem | null; onClo
 function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () => void }) {
   const { updateIncome, incomeCategories } = useFinance();
   const [category, setCategory] = useState(income.category);
-  const [name, setName] = useState(income.name);
-  const [source, setSource] = useState(income.source);
   const [amount, setAmount] = useState(String(income.amount));
   const [receivedDate, setReceivedDate] = useState(income.receivedDate);
+  const [notes, setNotes] = useState(income.notes ?? "");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -455,10 +454,11 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
     if (!val || val <= 0) return;
     updateIncome(income.id, {
       category,
-      name: name.trim() || category,
-      source: source.trim() || category,
+      name: category,
+      source: "",
       amount: val,
       receivedDate,
+      notes: notes.trim() || undefined,
     });
     onClose();
   };
@@ -479,16 +479,6 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Label</Label>
-          <Input className="h-10 sm:h-9" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Source</Label>
-          <Input className="h-10 sm:h-9" value={source} onChange={(e) => setSource(e.target.value)} />
-        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
@@ -515,6 +505,15 @@ function EditIncomeForm({ income, onClose }: { income: IncomeItem; onClose: () =
           />
         </div>
       </div>
+      <div className="space-y-1.5">
+        <Label>Notes</Label>
+        <Input
+          className="h-10 sm:h-9"
+          placeholder="Optional notes..."
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
       <div className="flex flex-col-reverse gap-2 pt-3 border-t sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
           Cancel
@@ -538,8 +537,8 @@ export function EditIncomeDialog({
     <ResponsiveModal
       open={Boolean(income)}
       onOpenChange={(open) => !open && onClose()}
-      title="Edit Income Stream"
-      description="Update source, amount, or expected/received date."
+      title="Edit Income"
+      description="Update income category, amount, date, or notes."
       className="sm:max-w-md"
     >
       {income && <EditIncomeForm key={income.id} income={income} onClose={onClose} />}

@@ -311,7 +311,7 @@ export function DashboardView({
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{state.incomes.filter((i) => i.status === "expected").length} pending deposit(s)</span>
+            <span>{state.incomes.length} income {state.incomes.length === 1 ? "entry" : "entries"}</span>
             {kpis.inDelta !== null && (
               <Badge
                 variant="outline"
